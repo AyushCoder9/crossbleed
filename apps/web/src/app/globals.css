@@ -534,8 +534,9 @@ footer a {
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+    animation: none !important;
+    /* a tiny duration would still run, and nested text would change colour one level per frame */
+    transition: none !important;
   }
   html {
     scroll-behavior: auto;
