@@ -66,8 +66,8 @@ export async function follow(kind: "check" | "strength"): Promise<Cloud> {
   let busy: Promise<void> = Promise.resolve();
   // Each answer carries a fresh 10-minute token, so a long run keeps its access.
   const report = (more: object = {}) => {
+    sent = Date.now();
     busy = busy.then(async () => {
-      sent = Date.now();
       const r = await send("", "PATCH", { steps: steps.slice(-40), ...more }).catch(() => null);
       if (r?.ok) token = ((await r.json()) as { token?: string }).token ?? token;
     });
@@ -86,6 +86,10 @@ export async function follow(kind: "check" | "strength"): Promise<Cloud> {
     said: `Follow this run: ${base}/app/runs/${id}`,
     step: (step, detail) => {
       steps.push({ step: step.slice(0, 20), detail: detail.slice(0, 200), at: new Date().toISOString() });
+      if (Date.now() - sent > 2000) {
+        told = steps.length;
+        void report();
+      }
     },
     async failed(why) {
       clearInterval(beat);

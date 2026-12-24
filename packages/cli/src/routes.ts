@@ -14,7 +14,7 @@ const plain = (s: string) => s.toLowerCase().replace(/[-_\s]/g, "");
 /** Matches a parameter such as `receiptId`, or `id` after `/receipts/`, to the table it points at. */
 export function guessTable(param: string, before: string | undefined, tables: Table[]): string | null {
   const names = tables.map((t) => ({ t, n: plain(singular(t.name.split(".").at(-1)!)) }));
-  const stem = plain(param.replace(/[-_]?(id|uuid|slug|key)$/i, ""));
+  const stem = plain(singular(param.replace(/[-_]?(ids?|uuid|slug|key)$/i, "")));
   const near = before ? plain(singular(before)) : "";
   const hit =
     names.find((x) => stem && x.n === stem) ??
@@ -31,14 +31,21 @@ export function guessTable(param: string, before: string | undefined, tables: Ta
   return column ? `${hit.t.name}.${column}` : null;
 }
 
-function fieldKind(name: string, schema: Json | undefined, tables: Table[]): FieldKind {
+function fieldKind(
+  name: string,
+  schema: Json | undefined,
+  tables: Table[],
+  ids: Record<string, string> = {},
+): FieldKind {
   if (/_?ids?$/i.test(name) && name.length > 2) {
-    const t = guessTable(name, undefined, tables);
+    const t = ids[name] ?? guessTable(name, undefined, tables);
     if (t) return t;
   }
   const type = schema?.type;
   if (type === "boolean") return "bool";
   if (type === "integer" || type === "number") return /amount|total|price|cost/i.test(name) ? "amount" : "number";
+  if (schema?.format === "email" || /(^|_)e?mail$/i.test(name)) return "email";
+  if (schema?.format === "uri" || /(^|_)url$/i.test(name)) return "url";
   return "text";
 }
 
@@ -49,6 +56,7 @@ export function build(
   tables: Table[],
   ids: Record<string, string>,
   body: Record<string, string> | undefined,
+  query: string[] = [],
 ): Route {
   const parts = path.replace(/\{(\w+)\}/g, ":$1").split("/");
   const route: Route = { method, path: parts.join("/"), ids: {} };
@@ -64,17 +72,27 @@ export function build(
     if (
       /^(id|created|updated|created_?at|updated_?at)$/i.test(k) ||
       s?.type === "object" ||
-      s?.type === "array" ||
       s?.format === "date-time" ||
       s?.enum ||
       s?.readOnly ||
       Number(s?.maxLength ?? 99) < 20
     )
       continue;
-    out[k] = fieldKind(k, s, tables);
+    if (s?.type === "array") {
+      // a list of IDs: one record of somebody's is enough
+      const ref = /_?ids$/i.test(k) ? (ids[k] ?? guessTable(k, undefined, tables)) : null;
+      if (ref) out[k] = `${ref}[]`;
+      continue;
+    }
+    out[k] = fieldKind(k, s, tables, ids);
   }
   Object.assign(out, body);
   if (Object.keys(out).length) route.body = out;
+  const asked = query.flatMap((k) => {
+    const ref = /_?id$/i.test(k) && k.length > 2 ? (ids[k] ?? guessTable(k, undefined, tables)) : null;
+    return ref ? [[k, ref]] : [];
+  });
+  if (asked.length) route.query = Object.fromEntries(asked);
   return route;
 }
 
@@ -123,7 +141,10 @@ export function fromOpenApi(
       const fields = props && Object.fromEntries(Object.entries(props).map(([k, v]) => [k, resolve(v)]));
       const full = `${base.replace(/\/$/, "")}${path}`;
       const id = `${method.toUpperCase()} ${full.replace(/\{(\w+)\}/g, ":$1")}`;
-      routes.push(build(method.toUpperCase(), full, fields, tables, ids, bodies[id]));
+      const query = [...((item.parameters ?? []) as Json[]), ...((op.parameters ?? []) as Json[])]
+        .map((p) => resolve(p))
+        .flatMap((p) => (p?.in === "query" ? [String(p.name)] : []));
+      routes.push(build(method.toUpperCase(), full, fields, tables, ids, bodies[id], query));
     }
   return routes;
 }

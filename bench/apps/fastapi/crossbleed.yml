@@ -1,0 +1,24 @@
+# The official FastAPI full-stack template, at the commit authzlock's benchmark uses. Superusers may see everything.
+app:
+  start: .venv/bin/python -m uvicorn app.main:app --app-dir backend --port 4803 --workers 1
+  url: http://127.0.0.1:4803
+  ready: /api/v1/utils/health-check/
+  api: ./openapi.json
+database:
+  prepare: ../.venv/bin/python -m alembic upgrade head && cd .. && .venv/bin/python -c "import sys, json; sys.path.insert(0, 'backend'); from app.main import app; json.dump(app.openapi(), open('openapi.json', 'w'))"
+  cwd: backend
+owner: { company: user.id, person: user.id }
+roles: [{ name: user }]
+sign_in:
+  request: POST /api/v1/login/access-token
+  form: true
+  body: { username: "{person.email}", password: test-password }
+  token: access_token
+fixed:
+  {
+    user.hashed_password: "$argon2id$v=19$m=65536,t=3,p=4$T5b19NOuZ/Ezlw1KMu4rmg$5CWuruA6POs+K8JTV/O/dSJps7yPihLyrcVY3njAaVU",
+    user.is_superuser: false,
+    user.is_active: true,
+  }
+shared: [alembic_version]
+ids: { owner_id: user.id }

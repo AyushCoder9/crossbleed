@@ -158,7 +158,7 @@ export class Engine {
    * Fills :id with the ID of a record that belongs to the given company. With `last`, only the last ID does:
    * my task, your comment. Apps often check the first and trust the second.
    */
-  private request(route: Route, company: number, slot = 0, last = company): AppRequest | null {
+  private request(route: Route, company: number, slot = 0, last = company, asked?: string): AppRequest | null {
     let path = route.path;
     const names = Object.entries(route.ids);
     for (const [i, [name, ref]] of names.entries()) {
@@ -169,7 +169,15 @@ export class Engine {
       if (!row) return null;
       path = path.replace(`:${name}`, encodeURIComponent(String(row.values[ref.slice(dot + 1)])));
     }
-    return path.includes("/:") ? null : { method: route.method, path };
+    if (path.includes("/:")) return null;
+    // ?user_id=somebody-else on a page that never needed it
+    const ref = asked && route.query?.[asked];
+    if (ref) {
+      const dot = ref.lastIndexOf(".");
+      const row = this.o.world.rowsOf(ref.slice(0, dot), HOME + 1)[0];
+      if (row) path += `?${asked}=${encodeURIComponent(String(row.values[ref.slice(dot + 1)]))}`;
+    }
+    return { method: route.method, path };
   }
 
   private looks(): Look[] {
@@ -189,6 +197,10 @@ export class Engine {
         }
         const mixed = nested(route) && this.request(route, HOME, 0, HOME + 1);
         if (mixed) looks.push({ viewer, route, request: mixed, target: HOME + 1, mixed: true });
+        for (const name of Object.keys(route.query ?? {})) {
+          const asked = this.request(route, HOME, 0, HOME, name);
+          if (asked) looks.push({ viewer, route, request: asked, target: HOME + 1, mixed: true });
+        }
       }
     }
     return looks;
@@ -427,20 +439,25 @@ export class Engine {
     for (const [k, kind] of Object.entries(route.body)) {
       if (this.o.values && k in this.o.values) out[k] = this.o.values[k];
       else if (kind === "text") out[k] = `edit ${this.o.world.fresh(viewer.company, slot)}`;
+      else if (kind === "email") out[k] = `${this.o.world.fresh(viewer.company, slot)}@example.com`;
+      else if (kind === "url") out[k] = `https://example.com/${this.o.world.fresh(viewer.company, slot)}`;
       else if (kind === "amount") out[k] = 4200 + slot;
       else if (kind === "number") out[k] = 7 + slot;
       else if (kind === "bool") out[k] = slot % 2 === 0;
       else if (kind.includes(".")) {
-        // "users.id#1" means the second planted person
-        const [ref, nth] = kind.split("#");
+        // "users.id#1" means the second planted person, "labels.id[]" a list with one label
+        const list = kind.endsWith("[]");
+        const [ref, nth] = kind.replace("[]", "").split("#");
         const dot = ref.lastIndexOf(".");
-        const row = this.o.world.rowsOf(ref.slice(0, dot), only && only !== k ? HOME : (victim ?? HOME))[
-          Number(nth ?? 0)
-        ];
+        const rows = this.o.world.rowsOf(ref.slice(0, dot), only && only !== k ? HOME : (victim ?? HOME));
+        // a table that belongs to nobody, such as priorities, has one set of rows for all
+        const from = rows.length ? rows : this.o.world.rowsOf(ref.slice(0, dot), 0);
+        const row = from[Number(nth ?? 0)];
         const v = row?.values[ref.slice(dot + 1)];
         // drivers hand 64-bit numbers over as text, and a strict app refuses "1" where it expects 1
         const whole = this.o.world.table(ref.slice(0, dot)).columns.find((c) => c.name === ref.slice(dot + 1))?.base;
-        out[k] = whole === "int8" && Number.isSafeInteger(Number(v)) ? Number(v) : v;
+        const id = whole === "int8" && Number.isSafeInteger(Number(v)) ? Number(v) : v;
+        out[k] = list ? [id] : id;
       }
     }
     return out;
@@ -491,10 +508,13 @@ export class Engine {
         url: number;
         body: number | null;
         field?: string;
+        asked?: string;
       }[] = [{ label: "own", url: HOME, body: null }];
       if (Object.keys(route.ids).length) tries.push({ label: "address", url: HOME + 1, body: null });
       if (nested(route)) tries.push({ label: "child", url: HOME, body: null });
       if (links.length) tries.push({ label: "body", url: HOME, body: HOME + 1 });
+      for (const asked of Object.keys(route.query ?? {}))
+        tries.push({ label: "address", url: HOME, body: null, asked });
       // one at a time as well: with every ID swapped, a check on the first can hide a hole in the second
       if (links.length > 1 && links.length <= 6)
         for (const [field] of links) tries.push({ label: "body", url: HOME, body: HOME + 1, field });
@@ -502,7 +522,7 @@ export class Engine {
       let refusal = "";
       for (const viewer of this.viewersHere())
         for (const t of tries) {
-          const request = this.request(route, t.url, 0, t.label === "child" ? HOME + 1 : t.url);
+          const request = this.request(route, t.url, 0, t.label === "child" ? HOME + 1 : t.url, t.asked);
           if (!request) {
             this.gap(viewer, route, "witness", "no record to ask for: this parameter could not be matched to a table");
             continue;

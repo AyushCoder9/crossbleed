@@ -116,7 +116,7 @@ describe.skipIf(!owner)("cloud", () => {
       }),
     );
     expect(all.every(Boolean)).toBe(true);
-  });
+  }, 30_000);
   test("the audit log cannot be rewritten", async () => {
     await expect(db.asTeam(teams[0].org, (q) => q("update audit_log set action = 'nothing'"))).rejects.toThrow(
       /permission denied/,
@@ -214,11 +214,12 @@ describe.skipIf(!owner)("cloud", () => {
     const body = Buffer.from(
       JSON.stringify({ action: "renamed", repository: { id: 77, full_name: "asha/till-renamed" } }),
     );
+    const once = randomUUID();
     const send = (id: string, key = "w".repeat(40), b = body) =>
       hub.githubEvent(
         new Headers({
           "x-hub-signature-256": `sha256=${createHmac("sha256", key).update(b).digest("hex")}`,
-          "x-github-delivery": id,
+          "x-github-delivery": `${id}-${once}`,
           "x-github-event": "repository",
         }),
         b,

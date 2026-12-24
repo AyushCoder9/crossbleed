@@ -12,8 +12,13 @@ const MEASURED = [
   ["Leaks that appear only under load", "17,441 of 20,000", "One at a time, the same code leaked 0 of 2,000"],
   [
     "Published flaws it found in Vikunja 2.1.0",
-    "4",
-    "A real to-do app, tested in a version with known flaws. All four are closed in 2.9.1. Two others were not tested",
+    "7",
+    "A real to-do app, in a version picked for its known flaws. Six are closed in 2.9.1 and one could not be tested there",
+  ],
+  [
+    "authzlock’s 19 published test changes",
+    "15 of 15",
+    "Two FastAPI apps. No alarm on the 4 harmless changes, the same score authzlock reports",
   ],
   ["Miniflux, a feed reader", "0 open, 44 closed", "4 paths could not be tested"],
   [

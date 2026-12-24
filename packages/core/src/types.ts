@@ -34,7 +34,7 @@ export interface Tap {
 }
 
 /** How to fill one field of a request body. "receipts.id" means the ID of a record in that table. */
-export type FieldKind = "text" | "amount" | "number" | "bool" | (string & {});
+export type FieldKind = "text" | "email" | "url" | "amount" | "number" | "bool" | (string & {});
 
 export interface Route {
   method: string;
@@ -43,6 +43,8 @@ export interface Route {
   /** parameter -> "table.column" it refers to */
   ids: Record<string, string>;
   body?: Record<string, FieldKind>;
+  /** Optional ?name= parameters that take somebody's ID, as "table.column" */
+  query?: Record<string, string>;
   /** For routes whose method does not say it, such as a search sent with POST or an AI tool. */
   reads?: boolean;
   writes?: boolean;

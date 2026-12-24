@@ -64,6 +64,17 @@ test("the demo catches a leak, accepts the fix, and the network stays blocked", 
   await page.locator("#page").selectOption({ label: "One receipt (GET /receipts/:id)" });
   await expect(page.locator(".sheet .day")).toContainText(/fetch|network|Load failed|not allowed/i);
 });
+test("a fix has to shut strangers out and let owners in", async ({ page }) => {
+  await page.goto("/demo");
+  await page.getByRole("button", { name: "Start the demo" }).click();
+  await page.getByRole("tab", { name: "Fix it" }).click({ timeout: 60_000 });
+  await page.getByText("Let only owners open it").click();
+  await expect(page.locator(".verdict")).toContainText("new path", { timeout: 30_000 });
+  await page.getByText("Check the shop after loading").click();
+  await expect(page.locator(".verdict")).toContainText("owners are locked out", { timeout: 30_000 });
+  await page.getByText("Put the shop in the query").click();
+  await expect(page.locator(".verdict")).toContainText("No path between shops", { timeout: 30_000 });
+});
 test("code that never ends is stopped and the demo recovers", async ({ page }) => {
   await page.goto("/demo");
   await page.getByRole("button", { name: "Start the demo" }).click();

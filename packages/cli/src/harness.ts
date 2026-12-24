@@ -321,8 +321,8 @@ export class Harness {
         const body = JSON.parse(this.fill(JSON.stringify(s.body ?? {}), person.values));
         const r = await fetch(new URL(path, this.config.app.url), {
           method,
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(body),
+          headers: { "content-type": s.form ? "application/x-www-form-urlencoded" : "application/json" },
+          body: s.form ? new URLSearchParams(body).toString() : JSON.stringify(body),
           redirect: "manual",
         });
         const text = await r.text();
@@ -430,12 +430,21 @@ export class Harness {
   async close() {
     // stops what runs as another user as well, which a plain signal cannot
     this.fence?.stop();
-    if (this.child?.pid && this.child.exitCode === null) {
-      try {
-        process.kill(process.platform === "win32" ? this.child.pid : -this.child.pid, "SIGTERM");
-      } catch {}
-      await Promise.race([new Promise((r) => this.child!.once("exit", r)), sleep(3000)]);
+    if (this.child?.pid && !this.died) {
+      const stop = (signal: NodeJS.Signals) => {
+        try {
+          process.kill(process.platform === "win32" ? this.child!.pid! : -this.child!.pid!, signal);
+        } catch {}
+      };
+      const gone = new Promise((r) => this.child!.once("exit", r));
+      stop("SIGTERM");
+      await Promise.race([gone, sleep(3000)]);
+      // an app that waits for its open connections would keep us waiting too
+      if (!this.died) stop("SIGKILL");
+      await Promise.race([gone, sleep(2000)]);
     }
+    this.child?.stdout?.destroy();
+    this.child?.stderr?.destroy();
     this.tap?.close();
     this.catcher?.close();
     await this.pool?.end().catch(() => {});

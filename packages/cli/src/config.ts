@@ -40,6 +40,8 @@ export interface Config {
     request?: string;
     basic?: string;
     body?: Record<string, unknown>;
+    /** Send the body as a web form instead of JSON, as OAuth password sign-in does */
+    form?: boolean;
     token?: string;
     header?: string;
     headers?: Record<string, string>;

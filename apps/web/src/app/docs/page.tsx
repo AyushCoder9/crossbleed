@@ -71,12 +71,13 @@ const THREATS = [
 ];
 
 const VIKUNJA = [
-  ["Read any comment through a task of their own", "GHSA-mr3j-p26x-72x4 CVE-2026-33313", "open", "closed"],
-  ["Read any label that is in use, and who made it", "GHSA-hj5c-mhh2-g7jq CVE-2026-35596", "open", "closed"],
-  ["Empty the kanban board of any project", "GHSA-gg93-x632-9ccv CVE-2026-55065", "open", "closed"],
-  ["Reorder everybody’s projects by saving their own", "GHSA-fqwr-p5xj-xx36", "open", "closed"],
-  ["Change or delete any project’s webhook", "none found", "open", "closed"],
-  ["Use somebody else’s label or task in their own records", "none found", "open", "closed"],
+  ["Read any comment through a task of their own", "GHSA-mr3j-p26x-72x4 CVE-2026-33313", "closed"],
+  ["Read any label that is in use, and who made it", "GHSA-hj5c-mhh2-g7jq CVE-2026-35596", "closed"],
+  ["Empty the kanban board of any project", "GHSA-gg93-x632-9ccv CVE-2026-55065", "closed"],
+  ["Read any task by moving it to a board of their own", "GHSA-5pg6-m483-7vrg CVE-2026-55066", "not tested"],
+  ["Push a column onto any project’s board", "GHSA-569v-q83c-3j3g CVE-2026-55067", "closed"],
+  ["Place a task in any project’s view", "GHSA-w39f-h553-h2mx", "closed"],
+  ["Reorder everybody’s projects by saving their own", "GHSA-fqwr-p5xj-xx36", "closed"],
 ];
 
 export default function Docs() {
@@ -131,6 +132,7 @@ roles:                          # who to test as
 sign_in:
   request: POST /login
   body: { email: "{person.email}", password: test-password }
+  form: true                    # send a web form instead of JSON
   token: token                  # where the reply holds a token; leave out for cookies
   # or basic: "{person.username}:test-password"
   # or command: "node make-token.js {person.id}"
@@ -308,36 +310,30 @@ ai:
               <strong>Missed:</strong> a refusal that says “exists, but not yours”, which gives away only that a number
               is used, and a leak that happens once in 2,000 loads.
             </p>
-            <h3>Flaws in a real app</h3>
+            <h3>Published flaws in a real app</h3>
             <p>
               <a href="https://github.com/go-vikunja/vikunja">Vikunja</a> is an open-source to-do app written in Go.
-              Crossbleed ran on version 2.1.0, which has published flaws, and on 2.9.1, where they are fixed. The only
-              changes between the two runs were the version and the example customer.
+              Version 2.1.0 has published flaws that later versions fix. On 2.1.0 Crossbleed found 30 openings on ten
+              pages. These match an advisory:
             </p>
             <Scroll>
               <table>
                 <thead>
                   <tr>
-                    <th scope="col">What any signed-in person could do</th>
+                    <th scope="col">What any signed-in person could do in 2.1.0</th>
                     <th scope="col">Advisory</th>
-                    <th scope="col">2.1.0</th>
-                    <th scope="col">2.9.1</th>
+                    <th scope="col">In 2.9.1</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {VIKUNJA.map(([what, id, before, after]) => (
+                  {VIKUNJA.map(([what, id, after]) => (
                     <tr key={what}>
                       <th scope="row">{what}</th>
                       <td>
-                        {id.startsWith("GHSA") ? (
-                          <a href={`https://github.com/go-vikunja/vikunja/security/advisories/${id.split(" ")[0]}`}>
-                            {id.split(" ")[1] ?? id}
-                          </a>
-                        ) : (
-                          id
-                        )}
+                        <a href={`https://github.com/go-vikunja/vikunja/security/advisories/${id.split(" ")[0]}`}>
+                          {id.split(" ")[1] ?? id}
+                        </a>
                       </td>
-                      <td>{before}</td>
                       <td>{after}</td>
                     </tr>
                   ))}
@@ -345,16 +341,28 @@ ai:
               </table>
             </Scroll>
             <p>
-              This version was chosen because its flaws were known, so it shows what Crossbleed can find and not how
-              often it finds things. Two published flaws of the same kind were not caught there: a task attachment read
-              needs a file on disk, and a kanban move had no case where the owner’s own request changes a row. Both are
-              listed as not tested. The one path that is open in 2.9.1, adding anybody to your team by username, is how
-              the app is meant to work.
+              On 2.9.1 one feature is approved in the lock file, adding anybody to your team by username, and nothing
+              else is open. Fourteen runs in a row gave that answer.
             </p>
             <p>
-              About 170 checks on Vikunja 2.9.1 could not run, mostly file uploads, admin pages and features that are
-              switched off. On Miniflux, 44 paths were closed, none were open and 4 were not tested. It noticed 12 of 24
-              safety rules being switched off there. The other 12 are blind spots, or have a second rule behind them.
+              <strong>How to read this:</strong> it was not a blind test. The version was picked because its flaws were
+              known, and Crossbleed got better while being tried on it. Vikunja has many more advisories for 2.1.0. Most
+              are about permission levels inside a shared project, tokens, link shares or overload, which Crossbleed
+              does not test. One of the same kind was not reached, reading an attachment, because it needs a file on
+              disk. About 170 checks on 2.9.1 could not run.
+            </p>
+            <h3>authzlock’s own test cases</h3>
+            <p>
+              <a href="https://github.com/mathuryashash/authzlock">authzlock</a> is the closest project. Its author
+              published 19 changes to two FastAPI apps, 15 that break access and 4 harmless ones. Crossbleed caught all
+              15 and stayed quiet on the 4, which is the same score authzlock reports. Of 6 more breaking examples in
+              that repository Crossbleed caught 4. It missed people making themselves an administrator, and deleting a
+              record that belongs to everybody.
+            </p>
+            <h3>Miniflux</h3>
+            <p>
+              A feed reader in Go: 44 paths closed, none open, 4 not tested. Crossbleed noticed 12 of 24 safety rules
+              being switched off there. The other 12 are blind spots, or have a second rule behind them.
             </p>
           </section>
           <section id="limits">
@@ -362,6 +370,8 @@ ai:
             <ul className="plain">
               <li>Pages that are not in your API description, recording or route list.</li>
               <li>Leaks that need a special state of the data, such as an unpaid invoice older than a year.</li>
+              <li>Permission levels: a reader who can write, or somebody who makes themselves an administrator.</li>
+              <li>Changes to records that belong to everybody.</li>
               <li>Differences in how long a page takes.</li>
               <li>Databases other than Postgres.</li>
               <li>A clean result is not proof that no other path exists. The report lists what was not tested.</li>

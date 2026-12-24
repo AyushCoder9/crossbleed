@@ -1,0 +1,21 @@
+# eladgunders/fastapi-todos at c059889, the second app in authzlock's benchmark. Categories without an owner belong to everybody.
+app:
+  start: .venv/bin/python pgenv.py .venv/bin/python -m uvicorn app.main:app --app-dir todos --port 4804
+  url: http://127.0.0.1:4804
+  ready: /api/v1/openapi.json
+  api: ./openapi.json
+database:
+  prepare: .venv/bin/python pgenv.py .venv/bin/python -m alembic upgrade head && .venv/bin/python pgenv.py .venv/bin/python -c "import sys, json; sys.path.insert(0, 'todos'); from app.main import app; json.dump(app.openapi(), open('openapi.json', 'w'))"
+owner: { company: user.id, person: user.id }
+roles: [{ name: user }]
+sign_in:
+  request: POST /api/v1/auth/login
+  form: true
+  body: { username: "{person.email}", password: test-password }
+  token: access_token
+fixed:
+  user.hashed_password: "$2a$06$isi0E9/DkrQxx.p/uaqqk.tslJxdak/eSy1d1/cZXFBHFPB4jDNyu"
+  user.is_superuser: false
+  user.is_active: true
+  user.is_verified: true
+shared: [alembic_version, priority]
