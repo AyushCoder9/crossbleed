@@ -19,25 +19,25 @@ open  r7f2  Somebody signed in as staff can read `customers.email` belonging to 
 
 ## How it finds them
 
-| Check | What it does | What it catches |
-|---|---|---|
-| **Mark** | Every planted value names its owner in 12 random-looking characters | Copied data, also inside base64, tokens, gzip and zip |
-| **Swap** | Redraws everybody else's data and watches your page | Totals, counts, order, hashes, masked cards |
-| **Witness** | Reads what the database recorded, whatever the app replied | Edits, deletes, records attached to the wrong company |
-| **Rush** | Sends everybody at once and delays the database's answers | Shared variables, shared connections, caches without a company in the key |
-| **Tap** | Reads the rows handed to the app | Pages that look right only because code hid the wrong rows |
-| **Wager** | A betting test on answers that are worded differently each time | Leaks through AI answers |
-| **Strength** | Switches off your safety rules one at a time | Blind spots in the checks themselves |
+| Check        | What it does                                                        | What it catches                                                           |
+| ------------ | ------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| **Mark**     | Every planted value names its owner in 12 random-looking characters | Copied data, also inside base64, tokens, gzip and zip                     |
+| **Swap**     | Redraws everybody else's data and watches your page                 | Totals, counts, order, hashes, masked cards                               |
+| **Witness**  | Reads what the database recorded, whatever the app replied          | Edits, deletes, records attached to the wrong company                     |
+| **Rush**     | Sends everybody at once and delays the database's answers           | Shared variables, shared connections, caches without a company in the key |
+| **Tap**      | Reads the rows handed to the app                                    | Pages that look right only because code hid the wrong rows                |
+| **Wager**    | A betting test on answers that are worded differently each time     | Leaks through AI answers                                                  |
+| **Strength** | Switches off your safety rules one at a time                        | Blind spots in the checks themselves                                      |
 
 ## Results
 
 40 small pages, each written with a leak and without. The cases and the two simple methods were written for this project.
 
-| Method | Leaks caught | False alarms |
-|---|---|---|
-| Crossbleed | 38 of 40 | 0 |
-| Judge by status code | 15 of 40 | 6 |
-| Search for planted values | 4 of 40 | 0 |
+| Method                    | Leaks caught | False alarms |
+| ------------------------- | ------------ | ------------ |
+| Crossbleed                | 38 of 40     | 0            |
+| Judge by status code      | 15 of 40     | 6            |
+| Search for planted values | 4 of 40      | 0            |
 
 It misses a refusal that gives away that a record exists, and a leak that happens once in 2,000 loads. It runs on two apps it was not written for, [Miniflux](https://github.com/miniflux/v2) and [Vikunja](https://github.com/go-vikunja/vikunja), and found no opening in either. On Vikunja 260 checks could not run and are listed as not tested.
 
@@ -52,15 +52,15 @@ Needs Node 22 and a Postgres server where it may create databases. It works with
 
 ## What is in here
 
-| Folder | Contents |
-|---|---|
-| `packages/core` | The engine: marks, swap, witness, lock file, betting test. No dependencies, and the same code runs in the browser demo |
-| `packages/cli` | The command, the Postgres tap, reports, the MCP server for coding agents |
-| `packages/python` | pytest plugin that shares its test examples with the engine |
-| `apps/web` | Home page, demo, docs, and the cloud app with row security on every table |
-| `apps/sample` | A receipts app for five shops, with ten changes to judge |
-| `bench` | The benchmark, and settings for two real apps |
-| `e2e` | Browser tests in Chrome, Safari and phone size, with accessibility checks |
+| Folder            | Contents                                                                                                               |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `packages/core`   | The engine: marks, swap, witness, lock file, betting test. No dependencies, and the same code runs in the browser demo |
+| `packages/cli`    | The command, the Postgres tap, reports, the MCP server for coding agents                                               |
+| `packages/python` | pytest plugin that shares its test examples with the engine                                                            |
+| `apps/web`        | Home page, demo, docs, and the cloud app with row security on every table                                              |
+| `apps/sample`     | A receipts app for five shops, with ten changes to judge                                                               |
+| `bench`           | The benchmark, and settings for two real apps                                                                          |
+| `e2e`             | Browser tests in Chrome, Safari and phone size, with accessibility checks                                              |
 
 ## Work on it
 
