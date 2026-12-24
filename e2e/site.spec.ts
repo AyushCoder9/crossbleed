@@ -14,7 +14,7 @@ const accessible = async (page: Page) => {
       (v) =>
         `${v.id}: ${v.nodes
           .slice(0, 3)
-          .map((n) => n.target)
+          .map((n) => `${n.target} ${JSON.stringify(n.any[0]?.data ?? "")}`)
           .join(" ")}`,
     ),
   ).toEqual([]);
