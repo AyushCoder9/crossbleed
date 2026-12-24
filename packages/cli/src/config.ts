@@ -11,12 +11,22 @@ export interface Role {
   outsider?: boolean;
 }
 export interface Config {
-  app: { start?: string; url: string; ready?: string; api?: string; har?: string; reset?: string; cwd?: string };
+  app: {
+    start?: string;
+    url: string;
+    ready?: string;
+    api?: string;
+    har?: string;
+    routes?: string[];
+    reset?: string;
+    cwd?: string;
+  };
   database: { url: string; prepare?: string; cwd?: string; env?: string };
   owner: { company: string; person: string };
   roles: Role[];
   sign_in: {
     request?: string;
+    basic?: string;
     body?: Record<string, unknown>;
     token?: string;
     header?: string;
@@ -24,6 +34,10 @@ export interface Config {
     command?: string;
   };
   shared: string[];
+  /** Tables to leave empty */
+  skip: string[];
+  /** Links the schema does not declare, such as { tasks.project_id: projects.id }. "none" removes a wrong guess. */
+  links: Record<string, string>;
   fixed: Record<string, unknown>;
   ids: Record<string, string>;
   body: Record<string, Record<string, string>>;
@@ -57,6 +71,8 @@ export function loadConfig(file?: string): { config: Config; dir: string; file: 
     "roles",
     "sign_in",
     "shared",
+    "skip",
+    "links",
     "fixed",
     "ids",
     "body",
@@ -93,6 +109,8 @@ export function loadConfig(file?: string): { config: Config; dir: string; file: 
       roles: c.roles?.length ? c.roles : [{ name: "member" }],
       sign_in: c.sign_in ?? {},
       shared: c.shared ?? [],
+      skip: c.skip ?? [],
+      links: c.links ?? {},
       fixed: c.fixed ?? {},
       ids: c.ids ?? {},
       body: c.body ?? {},

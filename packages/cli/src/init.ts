@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
-import { findOwners, guessCompany, readSchema, type Table } from "@crossbleed/core";
+import { findOwners, guessCompany, inferLinks, readSchema, type Table } from "@crossbleed/core";
 import pg from "pg";
 import { CONFIG_FILES } from "./config.ts";
 import { HarnessError } from "./harness.ts";
@@ -26,6 +26,7 @@ export async function init(databaseUrl: string | undefined): Promise<number> {
     await pool.end().catch(() => {});
   }
   if (!tables.length) throw new HarnessError("That database has no tables. Run your migrations first.");
+  inferLinks(tables, tables.find((t) => PERSON.test(t.name))?.name ?? null);
   const asking = process.stdin.isTTY ? createInterface({ input: process.stdin, output: process.stderr }) : null;
   const ask = async (q: string, fallback: string) =>
     asking ? (await asking.question(`${q} [${fallback}] `)).trim() || fallback : fallback;

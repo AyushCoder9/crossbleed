@@ -41,29 +41,44 @@ export class Witness {
     }>("select n, tbl, op, old, new from crossbleed.changes order by n");
     return rows.map((r) => ({ n: Number(r.n), table: r.tbl, op: r.op, old: r.old, new: r.new }));
   }
-  /** Puts the rows back, newest change first. */
+  /** Puts the rows back, newest change first. A cascade logs children after their parent, so whatever fails is tried again once the rest is back. */
   async undo(changes: Change[]) {
-    for (const c of [...changes].reverse()) {
-      const t = this.tables.find((x) => x.name === c.table);
-      if (!t?.key.length) continue;
-      const name = ident(t.name);
-      const row = c.new ?? c.old!;
-      const where = t.key.map((k, i) => `x.${ident(k)}::text = $${i + 1}`).join(" and ");
-      const key = t.key.map((k) => String(row[k]));
-      const plain = t.columns.filter((col) => !col.generated).map((col) => ident(col.name));
-      const from = `jsonb_populate_record(null::${name}, $${key.length + 1}::jsonb) as p`;
-      if (c.op === "INSERT") await this.db.query(`delete from ${name} as x where ${where}`, key);
-      if (c.op === "UPDATE")
-        await this.db.query(
-          `update ${name} as x set ${plain.map((p) => `${p} = p.${p}`).join(", ")} from ${from} where ${where}`,
-          [...key, JSON.stringify(c.old)],
-        );
-      if (c.op === "DELETE")
-        await this.db.query(
-          `insert into ${name} overriding system value select p.* from jsonb_populate_record(null::${name}, $1::jsonb) as p`,
-          [JSON.stringify(c.old)],
-        );
+    let left = [...changes].reverse();
+    while (left.length) {
+      const failed: Change[] = [];
+      let why: unknown;
+      for (const c of left) {
+        try {
+          await this.undoOne(c);
+        } catch (e) {
+          failed.push(c);
+          why = e;
+        }
+      }
+      if (failed.length === left.length) throw why;
+      left = failed;
     }
     await this.clear();
+  }
+  private async undoOne(c: Change) {
+    const t = this.tables.find((x) => x.name === c.table);
+    if (!t?.key.length) return;
+    const name = ident(t.name);
+    const row = c.new ?? c.old!;
+    const where = t.key.map((k, i) => `x.${ident(k)}::text = $${i + 1}`).join(" and ");
+    const key = t.key.map((k) => String(row[k]));
+    const plain = t.columns.filter((col) => !col.generated).map((col) => ident(col.name));
+    const from = `jsonb_populate_record(null::${name}, $${key.length + 1}::jsonb) as p`;
+    if (c.op === "INSERT") await this.db.query(`delete from ${name} as x where ${where}`, key);
+    if (c.op === "UPDATE")
+      await this.db.query(
+        `update ${name} as x set ${plain.map((p) => `${p} = p.${p}`).join(", ")} from ${from} where ${where}`,
+        [...key, JSON.stringify(c.old)],
+      );
+    if (c.op === "DELETE")
+      await this.db.query(
+        `insert into ${name} overriding system value select p.* from jsonb_populate_record(null::${name}, $1::jsonb) as p`,
+        [JSON.stringify(c.old)],
+      );
   }
 }

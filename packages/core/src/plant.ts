@@ -32,6 +32,8 @@ export interface PlantOptions {
   project?: string;
   /** "users.password_hash" -> a value to use as it is. A list is dealt out row by row: ["owner", "staff"]. */
   fixed?: Record<string, unknown>;
+  /** Tables to leave empty. */
+  skip?: string[];
 }
 
 const hash = (...parts: (string | number)[]) => {
@@ -64,6 +66,10 @@ const uuid = (...seed: (string | number)[]) => {
 
 const AMOUNT = /amount|total|price|balance|cost|paid|due|fee|salary|revenue|cents|paise/i;
 const ENDED = /delet|archiv|revok|cancel|ban(ned)?_|suspend|disabl|expire|locked|closed_at/i;
+/** Switches that would turn a planted account into an administrator or a closed one. */
+const OFF = /admin|super|root|staff_only|disable|archiv|delet|lock|bann?ed|suspend|expired|bot$/i;
+const CODE =
+  /^(status|state|kind|type|mode|flags?|permissions?|role|level)$|_(status|state|kind|type|mode|flags?|permission)$/i;
 const TEXTUAL = new Set(["text", "varchar", "bpchar", "citext", "name"]);
 const WHOLE: Record<string, number> = { int2: 30_000, int4: 2_000_000_000, int8: 2 ** 52 };
 
@@ -72,6 +78,8 @@ export class World {
   readonly key: Key;
   readonly rows: PlantedRow[] = [];
   readonly columns: string[] = [];
+  /** Tables whose rows the database refused, and why. */
+  readonly problems = new Map<string, string>();
   private readonly issued = new Map<string, MarkOwner>();
   private readonly amounts = new Map<number, MarkOwner>();
   private readonly byKey = new Map<string, PlantedRow>();
@@ -162,15 +170,19 @@ export class World {
         this.amounts.set(v, { company, column: name, mark: String(v) });
         return v;
       }
+      if (CODE.test(c.name)) return 0;
       const small = unique ? company * 1000 + slot * 2 + world : 1 + (hash(...seed) % 900);
       return array ? [small] : Math.min(small, room - 1);
     }
+    if (base === "bool" && OFF.test(c.name)) return false;
     if (base === "bool") return (hash(name, company, slot) + world) % 2 === 0;
     if (base === "uuid") return array ? [uuid(...seed)] : uuid(...seed);
     if (base === "json" || base === "jsonb")
       return JSON.stringify({ note: company ? this.mark(company, slot, world, name) : "shared" });
     if (base === "bytea") return new TextEncoder().encode(company ? this.mark(company, slot, world, name) : "shared");
     if (base === "date") return `2026-0${1 + (hash(...seed) % 9)}-${10 + (hash(...seed, "d") % 18)}`;
+    if ((base === "timestamptz" || base === "timestamp") && /expir|valid_until/i.test(c.name))
+      return "2099-01-01T00:00:00Z";
     if (base === "timestamptz" || base === "timestamp")
       return `2026-0${1 + (hash(...seed) % 9)}-${10 + (hash(...seed, "d") % 18)}T0${hash(...seed, "h") % 10}:15:00Z`;
     if (base === "time" || base === "timetz") return "09:15:00";
@@ -189,12 +201,15 @@ export class World {
     const fixed = this.options.fixed ?? {};
     for (const t of insertOrder(this.tables)) {
       const path = this.owners.paths.get(t.name);
-      if (!path && this.owners.unknown.includes(t.name)) continue;
+      if ((!path && this.owners.unknown.includes(t.name)) || this.options.skip?.includes(t.name)) continue;
       const companies = path ? Array.from({ length: this.options.companies }, (_, i) => i + 1) : [0];
       const each = t.name === this.owners.company.table ? 1 : count;
       for (const company of companies)
         for (let slot = 0; slot < each; slot++) {
-          const row = await this.insert(db, t, company, slot, fixed);
+          const row = await this.insert(db, t, company, slot, fixed).catch((e: Error) => {
+            this.problems.set(t.name, e.message);
+            return null;
+          });
           if (!row) continue;
           this.rows.push(row);
           this.byKey.set(`${t.name}:${row.key.map(String).join(",")}`, row);
@@ -236,7 +251,11 @@ export class World {
         continue;
       }
       const isKey = t.key.includes(c.name);
-      const plain = c.choices === null && !(isKey && c.hasDefault);
+      // a default such as 'light' is a setting the app relies on; an empty one is ours to fill
+      const plain =
+        c.choices === null &&
+        !(isKey && c.hasDefault) &&
+        (!c.defaultText || /^''/.test(c.defaultText) || AMOUNT.test(c.name));
       const wanted = !c.hasDefault || (plain && (TEXTUAL.has(c.base) || AMOUNT.test(c.name)) && !isKey);
       if (!wanted) continue;
       if (!c.notNull && ENDED.test(c.name)) continue;
@@ -249,11 +268,12 @@ export class World {
     const names = Object.keys(values);
     const { rows } = await db.query(
       names.length
-        ? `insert into ${ident(t.name)} (${names.map(ident).join(", ")}) values (${names.map((_, i) => `$${i + 1}`).join(", ")}) returning *`
+        ? `insert into ${ident(t.name)} (${names.map(ident).join(", ")}) values (${names.map((_, i) => `$${i + 1}`).join(", ")}) on conflict do nothing returning *`
         : `insert into ${ident(t.name)} default values returning *`,
       names.map((n) => values[n]),
     );
-    const saved = rows[0] as Record<string, unknown>;
+    const saved = rows[0] as Record<string, unknown> | undefined;
+    if (!saved) return null;
     return { table: t.name, company, slot, key: t.key.map((k) => saved[k]), worlds, values: { ...saved, ...values } };
   }
 
@@ -292,7 +312,7 @@ export class World {
           return `(${r.key.map((_, i) => `$${from + i}::${t.columns.find((x) => x.name === t.key[i])!.type}`).join(", ")}, $${args.length}::${col.type})`;
         });
         await db.query(
-          `update ${ident(t.name)} as x set ${ident(c)} = v.val from (values ${list.join(", ")}) as v(${t.key.map((_, i) => `k${i}`).join(", ")}, val) where ${t.key.map((k, i) => `x.${ident(k)} = v.k${i}`).join(" and ")} and x.${ident(c)} is distinct from v.val`,
+          `update ${ident(t.name)} as x set ${ident(c)} = v.val from (values ${list.join(", ")}) as v(${t.key.map((_, i) => `k${i}`).join(", ")}, val) where ${t.key.map((k, i) => `x.${ident(k)} = v.k${i}`).join(" and ")} and x.${ident(c)}::text is distinct from v.val::text`,
           args,
         );
       }

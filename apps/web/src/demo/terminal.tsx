@@ -51,7 +51,7 @@ export function Terminal() {
       const r = await b.check();
       if (!r) return "The check stopped. See the message above the tabs.";
       const v = r.verdict;
-      return `${v.blocking.map((f) => `open  ${f.id}  ${sentence(f).replaceAll("`", "")}`).join("\n")}${v.blocking.length ? "\n" : ""}${v.lost.map((l) => `lost  ${l.viewer} can no longer ${l.can} ${l.what} through ${l.where}`).join("\n")}${v.lost.length ? "\n" : ""}${v.blocking.length} open, ${r.result.closed} proven closed, ${r.result.gaps.filter((g) => g.blocked).length} not tested, ${r.result.requests} requests\nexit code ${v.pass ? 0 : 1}`;
+      return `${v.blocking.map((f) => `open  ${f.id}  ${sentence(f).replaceAll("`", "")}`).join("\n")}${v.blocking.length ? "\n" : ""}${v.lost.map((l) => `lost  ${l.viewer} can no longer ${l.can} ${l.what} through ${l.where}`).join("\n")}${v.lost.length ? "\n" : ""}${v.blocking.length} open, ${r.result.closed} proven closed, ${r.result.gaps.length} not tested, ${r.result.requests} requests\nexit code ${v.pass ? 0 : 1}`;
     }
     if (sub === "lock") return b.lock.trimEnd();
     if (sub === "strength") {

@@ -28,7 +28,7 @@ export function Evidence() {
           .map((f) => `${f.what} ${f.where}: ${f.note?.reason}`),
         proven_closed: r.result.closed,
         requests: r.result.requests,
-        not_tested: r.result.gaps.filter((g) => g.blocked).map((g) => `${g.viewer} ${g.where}: ${g.reason}`),
+        not_tested: r.result.gaps.map((g) => `${g.viewer} ${g.where}: ${g.reason}`),
       },
       null,
       2,

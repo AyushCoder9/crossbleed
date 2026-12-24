@@ -6,6 +6,7 @@ import {
   type AppRequest,
   type Db,
   findOwners,
+  inferLinks,
   type Ownership,
   type Reply,
   type Route,
@@ -20,7 +21,7 @@ import {
 } from "@crossbleed/core";
 import pg from "pg";
 import type { Config, Role } from "./config.ts";
-import { fromHar, fromOpenApi } from "./routes.ts";
+import { build, fromHar, fromOpenApi } from "./routes.ts";
 import { PostgresTap } from "./tap.ts";
 
 export class HarnessError extends Error {}
@@ -117,6 +118,8 @@ export class Harness {
 
   async plant() {
     const dot = this.config.owner.company.lastIndexOf(".");
+    const guessed = inferLinks(this.tables, this.personRef()[0], this.config.links);
+    if (guessed.length) this.say("links", `${guessed.length} links worked out from column names`);
     this.owners = findOwners(
       this.tables,
       { table: this.config.owner.company.slice(0, dot), column: this.config.owner.company.slice(dot + 1) },
@@ -133,7 +136,13 @@ export class Harness {
       rows: this.config.rows,
       project: this.name.split("_")[0] + this.dir,
       fixed,
+      skip: this.config.skip,
     }).plant(this.db);
+    for (const [t, why] of this.world.problems) this.say("not filled", `${t}: ${why}`);
+    if (!this.world.rowsOf(personTable, 1).length)
+      throw new HarnessError(
+        `No person could be created in ${personTable}: ${this.world.problems.get(personTable) ?? "it has no link to the company table"}`,
+      );
     this.viewers = [
       { id: "visitor", role: "signed out", company: 0, outsider: true },
       ...Array.from({ length: this.config.companies }, (_, i) => i + 1).flatMap((company) =>
@@ -147,12 +156,23 @@ export class Harness {
   }
 
   readRoutes() {
-    const { api, har, url } = this.config.app;
-    if (!api && !har)
+    const { api, har, routes, url } = this.config.app;
+    if (!api && !har && !routes?.length)
       throw new HarnessError(
-        "Set app.api to an OpenAPI file, or app.har to a recording from your browser, so Crossbleed knows which pages exist.",
+        "Set app.api to an OpenAPI file, app.har to a recording from your browser, or app.routes to a list, so Crossbleed knows which pages exist.",
       );
     const all = [
+      ...(routes ?? []).map((r) => {
+        const [method, path] = r.trim().split(/\s+/);
+        return build(
+          method.toUpperCase(),
+          path,
+          undefined,
+          this.tables,
+          this.config.ids,
+          this.config.body[`${method.toUpperCase()} ${path}`],
+        );
+      }),
       ...(api ? fromOpenApi(resolve(this.dir, api), this.tables, this.config.ids, this.config.body) : []),
       ...(har ? fromHar(resolve(this.dir, har), url, this.tables, this.config.ids, this.config.body) : []),
     ];
@@ -235,6 +255,7 @@ export class Harness {
         );
       const headers: Record<string, string> = {};
       for (const [k, t] of Object.entries(s.headers ?? {})) headers[k.toLowerCase()] = this.fill(t, person.values);
+      if (s.basic) headers.authorization = `Basic ${Buffer.from(this.fill(s.basic, person.values)).toString("base64")}`;
       if (s.command)
         headers[(s.header ?? "authorization").toLowerCase()] = (
           await runCommand(this.fill(s.command, person.values), this.dir, {

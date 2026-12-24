@@ -59,7 +59,20 @@ export function build(
     if (ref) route.ids[name] = ref;
   });
   const out: Record<string, FieldKind> = {};
-  for (const [k, s] of Object.entries(fields ?? {})) out[k] = fieldKind(k, s, tables);
+  for (const [k, s] of Object.entries(fields ?? {})) {
+    // the server fills these in, or they cannot hold a mark
+    if (
+      /^(id|created|updated|created_?at|updated_?at)$/i.test(k) ||
+      s?.type === "object" ||
+      s?.type === "array" ||
+      s?.format === "date-time" ||
+      s?.enum ||
+      s?.readOnly ||
+      Number(s?.maxLength ?? 99) < 20
+    )
+      continue;
+    out[k] = fieldKind(k, s, tables);
+  }
   Object.assign(out, body);
   if (Object.keys(out).length) route.body = out;
   return route;
@@ -103,7 +116,9 @@ export function fromOpenApi(
       const op = item[method] as Json | undefined;
       if (!op) continue;
       const content = resolve(op.requestBody)?.content as Record<string, Json> | undefined;
-      const schema = resolve(content?.["application/json"]?.schema);
+      // Swagger 2 keeps the body among the parameters
+      const old = ((op.parameters ?? []) as Json[]).map((p) => resolve(p)).find((p) => p?.in === "body");
+      const schema = resolve(content?.["application/json"]?.schema ?? old?.schema);
       const props = schema?.properties as Record<string, unknown> | undefined;
       const fields = props && Object.fromEntries(Object.entries(props).map(([k, v]) => [k, resolve(v)]));
       const full = `${base.replace(/\/$/, "")}${path}`;

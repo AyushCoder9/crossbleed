@@ -6,6 +6,8 @@ export interface Column {
   base: string;
   notNull: boolean;
   hasDefault: boolean;
+  /** The default as SQL, such as `'light'::text` */
+  defaultText: string | null;
   generated: boolean;
   maxLength: number | null;
   precision: number | null;
@@ -51,6 +53,7 @@ export async function readSchema(db: Db): Promise<Table[]> {
     select n.nspname as schema, c.relname as "table", a.attname as name, format_type(a.atttypid, a.atttypmod) as type,
       coalesce(case when t.typtype = 'd' then bt.typname end, t.typname) as base, a.attnotnull or (t.typtype = 'd' and t.typnotnull) as not_null,
       a.atthasdef or a.attidentity <> '' as has_default, a.attgenerated <> '' or a.attidentity = 'a' as generated,
+      (select pg_get_expr(d.adbin, d.adrelid) from pg_attrdef d where d.adrelid = a.attrelid and d.adnum = a.attnum) as default_text,
       case when a.atttypmod > 4 and t.typname in ('varchar', 'bpchar') then a.atttypmod - 4 end as max_length,
       case when a.atttypmod > 4 and t.typname = 'numeric' then ((a.atttypmod - 4) >> 16) & 65535 end as precision,
       case when a.atttypmod > 4 and t.typname = 'numeric' then (a.atttypmod - 4) & 2047 end as scale,
@@ -86,6 +89,7 @@ export async function readSchema(db: Db): Promise<Table[]> {
       base: r.base,
       notNull: r.not_null,
       hasDefault: r.has_default,
+      defaultText: (r as Record<string, unknown>).default_text as string | null,
       generated: r.generated,
       maxLength: r.max_length,
       precision: r.precision,
@@ -118,6 +122,54 @@ export async function readSchema(db: Db): Promise<Table[]> {
   for (const r of indexes.rows as unknown as { schema: string; table: string; columns: string[] | null }[])
     if (r.columns) tables.get(full(r.schema, r.table))?.unique.push(r.columns);
   return [...tables.values()];
+}
+
+/** Some apps declare no foreign keys. A column called project_id then still points at projects. */
+export function inferLinks(tables: Table[], person: string | null, declared: Record<string, string> = {}): string[] {
+  const found: string[] = [];
+  const bare = (n: string) => n.split(".").at(-1)!.toLowerCase().replace(/_/g, "");
+  const single = (n: string) =>
+    bare(n)
+      .replace(/ies$/, "y")
+      .replace(/([^s])s$/, "$1");
+  for (const t of tables)
+    for (const c of t.columns) {
+      const name = `${t.name}.${c.name}`;
+      const said = declared[name];
+      if (said === "none") {
+        t.foreign = t.foreign.filter((f) => !f.columns.includes(c.name));
+        continue;
+      }
+      if (t.foreign.some((f) => f.columns.includes(c.name))) continue;
+      let target: Table | undefined;
+      let column = "";
+      if (said) {
+        const dot = said.lastIndexOf(".");
+        target = tables.find((x) => x.name === said.slice(0, dot));
+        column = said.slice(dot + 1);
+        if (!target) throw new Error(`links: ${name} points at ${said}, and there is no such table.`);
+      } else {
+        const stem = /^(.+?)_?id$/i.exec(c.name)?.[1]?.toLowerCase().replace(/_/g, "");
+        if (!stem || (t.key.length === 1 && t.key[0] === c.name)) continue;
+        target = tables.find((x) => single(x.name) === stem);
+        if (
+          !target &&
+          person &&
+          /^(owner|author|creator|createdby|updatedby|sharedby|assignee|assignedto|sender|recipient|notifiable|user|member)$/.test(
+            stem,
+          )
+        )
+          target = tables.find((x) => x.name === person);
+        target ??= tables.find(
+          (x) => stem.length > single(x.name).length && single(x.name).length > 3 && stem.endsWith(single(x.name)),
+        );
+        column = target?.key.length === 1 ? target.key[0] : "";
+        if (!target || !column || target.columns.find((x) => x.name === column)?.base !== c.base) continue;
+      }
+      t.foreign.push({ columns: [c.name], table: target.name, target: [column] });
+      found.push(`${name} -> ${target.name}.${column}`);
+    }
+  return found;
 }
 
 const COMPANY_NAMES =

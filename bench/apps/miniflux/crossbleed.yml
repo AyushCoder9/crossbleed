@@ -1,0 +1,46 @@
+# Miniflux, a feed reader in Go. Every user is their own "company". It publishes no API description, so the routes are listed.
+app:
+  start: ../start.sh miniflux
+  url: http://127.0.0.1:4801
+  ready: /healthcheck
+  routes:
+    - GET /v1/me
+    - GET /v1/categories
+    - PUT /v1/categories/:categoryID
+    - DELETE /v1/categories/:categoryID
+    - GET /v1/categories/:categoryID/feeds
+    - GET /v1/categories/:categoryID/entries
+    - GET /v1/feeds
+    - GET /v1/feeds/counters
+    - GET /v1/feeds/:feedID
+    - PUT /v1/feeds/:feedID
+    - DELETE /v1/feeds/:feedID
+    - GET /v1/feeds/:feedID/entries
+    - GET /v1/feeds/:feedID/entries/:entryID
+    - GET /v1/entries
+    - GET /v1/entries/:entryID
+    - PUT /v1/entries/:entryID
+    - PUT /v1/entries/:entryID/bookmark
+    - GET /v1/enclosures/:enclosureID
+    - PUT /v1/enclosures/:enclosureID
+    - GET /v1/export
+    - GET /v1/integrations/status
+    - GET /v1/users
+    - GET /v1/users/:userID
+    - GET /v1/api-keys
+database: { prepare: ../start.sh miniflux migrate }
+owner: { company: users.id, person: users.id }
+sign_in: { basic: "{person.username}:test-password" }
+fixed:
+  {
+    users.password: "$2a$06$isi0E9/DkrQxx.p/uaqqk.tslJxdak/eSy1d1/cZXFBHFPB4jDNyu",
+    users.google_id: "",
+    users.openid_connect_id: "",
+  }
+skip: [web_sessions, webauthn_credentials, integrations, entry_tombstones]
+shared: [acme_cache, icons, schema_version]
+body:
+  PUT /v1/categories/:categoryID: { title: text }
+  PUT /v1/feeds/:feedID: { title: text, category_id: categories.id }
+  PUT /v1/entries/:entryID: { title: text }
+  PUT /v1/enclosures/:enclosureID: { media_progression: number }

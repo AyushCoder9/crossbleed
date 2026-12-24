@@ -146,17 +146,14 @@ export function Findings() {
           shops’ rows and hid them.
         </p>
       ) : null}
-      {result.gaps.filter((g) => g.blocked).length ? (
+      {result.gaps.length ? (
         <details className="handed">
-          <summary>{result.gaps.filter((g) => g.blocked).length} not tested</summary>
-          {result.gaps
-            .filter((g) => g.blocked)
-            .slice(0, 10)
-            .map((g) => (
-              <p key={g.viewer + g.where + g.check}>
-                <code>{g.where}</code> as {g.viewer}: {g.reason}
-              </p>
-            ))}
+          <summary>{result.gaps.length} not tested</summary>
+          {result.gaps.slice(0, 10).map((g) => (
+            <p key={g.viewer + g.where + g.check}>
+              <code>{g.where}</code> as {g.viewer}: {g.reason}
+            </p>
+          ))}
         </details>
       ) : null}
     </div>

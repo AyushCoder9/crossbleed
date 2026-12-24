@@ -37,19 +37,23 @@ function fromBase64(text: string): Uint8Array | null {
   }
 }
 
+const printable = (b: Uint8Array) => b.length > 0 && b.subarray(0, 64).every((c) => (c >= 32 && c < 127) || c === 9 || c === 10 || c === 13 || c >= 0xc2);
+
 /** Every layer that could be opened, the outermost first. Stops at three layers or 20 MB. */
 export async function unwrap(body: string | Uint8Array, depth = 3): Promise<(string | Uint8Array)[]> {
   const layers: (string | Uint8Array)[] = [body];
   if (depth === 0 || body.length > LIMIT) return layers;
   const inner: (string | Uint8Array)[] = [];
-  if (typeof body === "string") {
-    if (body.includes("%")) {
-      const plain = body.replace(/%([0-9a-f]{2})/gi, (_, h) => String.fromCharCode(Number.parseInt(h, 16)));
-      if (plain !== body) inner.push(plain);
+  // decoded bytes that turn out to be text may hold another layer of encoding
+  const text = typeof body === "string" ? body : printable(body) ? new TextDecoder("latin1").decode(body) : null;
+  if (text !== null) {
+    if (text.includes("%")) {
+      const plain = text.replace(/%([0-9a-f]{2})/gi, (_, h) => String.fromCharCode(Number.parseInt(h, 16)));
+      if (plain !== text) inner.push(plain);
     }
     let run = -1;
-    for (let i = 0; i <= body.length; i++) {
-      const c = i < body.length ? body.charCodeAt(i) : 0;
+    for (let i = 0; i <= text.length; i++) {
+      const c = i < text.length ? text.charCodeAt(i) : 0;
       const ok =
         (c >= 48 && c <= 57) ||
         (c >= 65 && c <= 90) ||
@@ -62,12 +66,14 @@ export async function unwrap(body: string | Uint8Array, depth = 3): Promise<(str
       if (!ok && run >= 0) {
         // a mark is 12 letters, so anything holding one is at least 16 long in base64
         if (i - run >= 16) {
-          const bytes = fromBase64(body.slice(run, i));
+          const bytes = fromBase64(text.slice(run, i));
           if (bytes) inner.push(bytes);
         }
         run = -1;
       }
     }
+  } else if (typeof body === "string") {
+    return layers;
   } else if (body[0] === 0x1f && body[1] === 0x8b) {
     const out = await inflate(body, "gzip", LIMIT);
     if (out) inner.push(out);

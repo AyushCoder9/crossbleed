@@ -131,7 +131,7 @@ export async function run(flags: Flags): Promise<number> {
           pass: s.verdict.pass,
           blocking: s.verdict.blocking,
           lost: s.verdict.lost,
-          notTested: result.gaps.filter((g) => g.blocked),
+          notTested: result.gaps,
           closed: result.closed,
           nearMisses: result.nearMisses,
         },
@@ -255,10 +255,10 @@ export async function strength(flags: Flags): Promise<number> {
   if (flags.json) console.log(JSON.stringify(rows, null, 2));
   else {
     for (const r of rows)
-      console.log(`${r.noticed ? "noticed" : "MISSED "}  ${r.rule}  ${r.by}\n         ${r.sql.slice(0, 160)}`);
+      console.log(`${r.noticed ? "noticed" : "not seen"}  ${r.rule}  ${r.by}\n         ${r.sql.slice(0, 160)}`);
     console.log(
       rows.length
-        ? `\n${rows.filter((r) => r.noticed).length} of ${rows.length} removed rules noticed. Only rules written in queries are covered.`
+        ? `\n${rows.filter((r) => r.noticed).length} of ${rows.length} removed rules noticed.\nA rule that was not seen is either a blind spot or has a second rule behind it that still protects the page. Only rules written in queries are covered.`
         : "No owner rules were found in this app's queries. They may live in app code or in row-level security, which this test does not cover yet.",
     );
   }

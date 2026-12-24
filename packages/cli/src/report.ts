@@ -16,7 +16,7 @@ const plainMd = (s: string) =>
     .join("");
 
 export const summaryLine = (s: Saved) =>
-  `${s.verdict.blocking.length} open, ${s.result.closed} proven closed, ${s.result.gaps.filter((g) => g.blocked).length} not tested`;
+  `${s.verdict.blocking.length} open, ${s.result.closed} proven closed, ${s.result.gaps.length} not tested`;
 
 export function terminal(s: Saved, colour: boolean): string {
   const c = (code: number, t: string) => (colour ? `\u001b[${code}m${t}\u001b[0m` : t);
@@ -41,7 +41,7 @@ export function terminal(s: Saved, colour: boolean): string {
       `${c(33, "near")}  ${n.where} was handed rows of companies ${n.companies.join(", ")} and hid them`,
       `      query: ${n.sql.slice(0, 220)}`,
     );
-  const gaps = s.result.gaps.filter((g) => g.blocked);
+  const gaps = s.result.gaps;
   for (const g of gaps.slice(0, 8)) out.push(`${c(2, "gap ")}  ${g.where} as ${g.viewer}: ${g.reason}`);
   if (gaps.length > 8) out.push(`      and ${gaps.length - 8} more in the report`);
   if (v.added.length)
@@ -106,7 +106,7 @@ export function markdown(s: Saved, more: { touched?: string[]; approvedHere?: Lo
     );
   if (s.result.nearMisses.length)
     out.push(`${s.result.nearMisses.length} near misses: pages that were handed other customers' rows and hid them.`);
-  out.push(`${s.result.closed} paths proven closed, ${s.result.gaps.filter((g) => g.blocked).length} not tested.`);
+  out.push(`${s.result.closed} paths proven closed, ${s.result.gaps.length} not tested.`);
   if (n)
     out.push(
       'If this access is meant to exist, run `npx crossbleed approve <id> "reason"` and commit `crossbleed.lock`.',

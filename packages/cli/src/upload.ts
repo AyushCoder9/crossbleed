@@ -38,9 +38,7 @@ export async function uploadRun(s: Saved, lock: string): Promise<string> {
     requests: s.result.requests,
     rush: s.result.rush,
     ms: s.result.ms,
-    gaps: s.result.gaps
-      .filter((g) => g.blocked)
-      .map(({ viewer, where, check, reason }) => ({ viewer, where, check, reason })),
+    gaps: s.result.gaps.map(({ viewer, where, check, reason }) => ({ viewer, where, check, reason })),
     nearMisses: s.result.nearMisses.map(({ where, viewer, columns }) => ({ where, viewer, columns })),
     lock,
   };

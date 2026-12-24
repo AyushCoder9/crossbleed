@@ -1,0 +1,25 @@
+# Vikunja, a to-do app in Go. Its database declares no foreign keys, so links are worked out from column names.
+app:
+  start: ../start.sh vikunja
+  url: http://127.0.0.1:4802
+  ready: /api/v1/info
+  api: ./openapi.json
+database: { prepare: ../start.sh vikunja migrate }
+owner: { company: users.id, person: users.id }
+sign_in:
+  request: POST /api/v1/login
+  body: { username: "{person.username}", password: test-password }
+  token: token
+fixed:
+  {
+    users.password: "$2a$06$isi0E9/DkrQxx.p/uaqqk.tslJxdak/eSy1d1/cZXFBHFPB4jDNyu",
+    users.issuer: local,
+    users.subject: "",
+    users.pending_email: null,
+    users.bot_owner_id: null,
+    users.frontend_settings: null,
+    users.extra_settings_links: null,
+  }
+skip: [sessions, totp, migration, migration_status, license_status, oauth_codes, user_tokens]
+shared: [unsplash_photos]
+rush: { requests: 400, together: 20 }
