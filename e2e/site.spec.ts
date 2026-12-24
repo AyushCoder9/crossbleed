@@ -34,6 +34,17 @@ for (const path of ["/", "/docs", "/verify", "/sign-in", "/demo"])
     expect(errors).toEqual([]);
   });
 
+test("without a graphics chip the words stay readable in both themes", async ({ page }) => {
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = () => null;
+  });
+  await page.goto("/");
+  await expect(page.locator(".stage.still")).toBeAttached();
+  await accessible(page);
+  await page.getByRole("button", { name: "Lamp" }).first().click();
+  await accessible(page);
+});
+
 test("the demo catches a leak, accepts the fix, and the network stays blocked", async ({ page }) => {
   const errors = problems(page);
   await page.goto("/demo");

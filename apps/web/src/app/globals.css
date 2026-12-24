@@ -552,3 +552,9 @@ footer a {
 .stage.still {
   background: url("/still.webp") center / cover;
 }
+
+/* until the 3D is ready, or where it cannot run */
+:root[data-theme="uv"] .stage,
+:root[data-theme="uv"] .stage.still {
+  background: radial-gradient(circle at 60% 35%, #1b1440, var(--page) 60%);
+}

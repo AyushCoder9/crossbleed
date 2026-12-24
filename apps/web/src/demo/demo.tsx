@@ -50,10 +50,19 @@ function RackBand() {
     };
     const seen = new IntersectionObserver(([e]) => rack.current?.pause(!e.isIntersecting));
     (async () => {
-      if (!document.createElement("canvas").getContext("webgl2")) return;
-      const { createRack } = await import("@/rack/rack");
+      const { canDraw3d, createRack } = await import("@/rack/rack");
+      if (!canDraw3d()) return;
       if (gone) return;
-      const made = await createRack({ canvas: box, monoFont: "monospace", onLamp: () => {} });
+      const made = await createRack({
+        canvas: box,
+        monoFont: "monospace",
+        onLamp: () => {},
+        onTooSlow: () => {
+          box.classList.remove("ready");
+          rack.current?.pause(true);
+          seen.disconnect();
+        },
+      });
       if (gone) return made.dispose();
       rack.current = made;
       made.setCalm(matchMedia("(prefers-reduced-motion: reduce)").matches);

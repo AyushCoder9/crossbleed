@@ -1,4 +1,5 @@
 import "server-only";
+import { attachDatabasePool } from "@vercel/functions";
 import pg from "pg";
 
 pg.types.setTypeParser(20, Number);
@@ -7,10 +8,14 @@ const url = process.env.APP_DATABASE_URL;
 export const pool = new pg.Pool({
   connectionString: (url ?? "postgres://unset").replace("sslmode=require", "sslmode=verify-full"),
   max: 5,
-  idleTimeoutMillis: 10_000,
+  idleTimeoutMillis: 5000,
+  query_timeout: 10_000,
+  keepAlive: true,
   connectionTimeoutMillis: 8000,
 });
 pool.on("error", () => {});
+// A paused function wakes up with dead connections. This keeps it awake until the idle ones are closed.
+attachDatabasePool(pool);
 export const cloudReady = Boolean(url && process.env.BETTER_AUTH_SECRET);
 
 export type Tx = <T = Record<string, unknown>>(sql: string, params?: unknown[]) => Promise<T[]>;

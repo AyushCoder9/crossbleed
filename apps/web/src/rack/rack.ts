@@ -125,9 +125,11 @@ export interface RackOptions {
   monoFont: string;
   /** called every frame with the lamp's circle in CSS pixels, so text can light up with the scene */
   onLamp(x: number, y: number, r: number): void;
+  /** the device cannot draw this fast enough, even at the lowest resolution */
+  onTooSlow?(): void;
 }
 
-export async function createRack({ canvas, monoFont, onLamp }: RackOptions): Promise<Rack> {
+export async function createRack({ canvas, monoFont, onLamp, onTooSlow }: RackOptions): Promise<Rack> {
   const phone = matchMedia("(max-width: 720px)").matches || matchMedia("(pointer: coarse)").matches;
   const renderer = new THREE.WebGLRenderer({
     canvas,
@@ -453,8 +455,10 @@ export async function createRack({ canvas, monoFont, onLamp }: RackOptions): Pro
   // Quality follows the device: measure, then lower or raise the resolution one step at a time.
   let slow = 0,
     fast = 0;
+  let crawling = 0;
   const adapt = (dt: number) => {
-    if (dt > 0.1) return;
+    crawling = dt > 0.09 ? crawling + 1 : 0;
+    if (crawling > 14) return onTooSlow?.();
     slow = dt > 0.024 ? slow + 1 : Math.max(0, slow - 1);
     fast = dt < 0.0175 ? fast + 1 : 0;
     if (slow > 24 && ratio > 0.7) {
@@ -575,10 +579,11 @@ export async function createRack({ canvas, monoFont, onLamp }: RackOptions): Pro
   const frame = () => {
     raf = requestAnimationFrame(frame);
     const now = performance.now();
-    const dt = Math.min(0.12, (now - last) / 1000);
+    const gap = now - last;
+    const dt = Math.min(0.12, gap / 1000);
     last = now;
     if (paused || document.hidden || !width) return;
-    adapt(dt);
+    if (gap < 1500) adapt(dt); // a longer gap means the tab was asleep
     if (!calm) clock += dt;
     at += (target - at) * (calm ? 1 : 1 - Math.exp(-dt * 7));
     uvOn += ((uv ? 1 : 0) - uvOn) * (calm ? 1 : 1 - Math.exp(-dt * 4.5));
@@ -640,4 +645,14 @@ export async function createRack({ canvas, monoFont, onLamp }: RackOptions): Pro
       renderer.dispose();
     },
   };
+}
+
+/** Browsers without a graphics chip still claim WebGL and then draw a frame a second. */
+export function canDraw3d(): boolean {
+  const gl = document.createElement("canvas").getContext("webgl2", { failIfMajorPerformanceCaveat: true });
+  if (!gl) return false;
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  gl.getExtension("WEBGL_lose_context")?.loseContext();
+  return !/swiftshader|llvmpipe|software|basic render/i.test(name);
 }

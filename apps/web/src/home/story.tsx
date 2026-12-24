@@ -68,17 +68,23 @@ export function Story() {
     observer.observe(el);
     measure();
 
+    const still = () => {
+      stage.classList.add("still");
+      canvas.current?.classList.remove("ready");
+      for (const l of [...lights, header]) l.style.clipPath = "";
+      const old = rack.current;
+      rack.current = null;
+      old?.dispose();
+    };
     // Words first: the 3D code loads once the page is idle.
     const start = async () => {
-      const gl = document.createElement("canvas").getContext("webgl2");
-      if (!gl) return stage.classList.add("still");
-      gl.getExtension("WEBGL_lose_context")?.loseContext();
-      const { createRack } = await import("@/rack/rack");
+      const { canDraw3d, createRack } = await import("@/rack/rack");
+      if (!canDraw3d()) return still();
       await document.fonts.ready;
       if (gone) return;
       const family = getComputedStyle(document.documentElement).getPropertyValue("--font-mono").split(",")[0].trim();
       await document.fonts.load(`700 40px ${family}`).catch(() => {});
-      const made = await createRack({ canvas: canvas.current!, monoFont: family, onLamp });
+      const made = await createRack({ canvas: canvas.current!, monoFont: family, onLamp, onTooSlow: still });
       if (gone) return made.dispose();
       rack.current = made;
       onCalm();
@@ -87,7 +93,7 @@ export function Story() {
       canvas.current?.classList.add("ready");
       document.documentElement.dataset.rack = "ready";
     };
-    start().catch(() => stage.classList.add("still"));
+    start().catch(still);
     return () => {
       gone = true;
       removeEventListener("scroll", onScroll);
