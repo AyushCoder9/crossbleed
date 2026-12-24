@@ -1,0 +1,58 @@
+# Crossbleed checks its own cloud app on every change.
+app:
+  start: ./db/check-start.sh
+  url: http://localhost:4620
+  ready: /verify
+  routes:
+    - GET /api/v1/orgs
+    - DELETE /api/v1/orgs/:orgId
+    - GET /api/v1/orgs/:orgId/members
+    - PATCH /api/v1/orgs/:orgId/members
+    - POST /api/v1/orgs/:orgId/invites
+    - GET /api/v1/orgs/:orgId/audit
+    - POST /api/v1/orgs/:orgId/export
+    - GET /api/v1/projects
+    - POST /api/v1/projects
+    - GET /api/v1/projects/:projectId
+    - PATCH /api/v1/projects/:projectId
+    - DELETE /api/v1/projects/:projectId
+    - GET /api/v1/projects/:projectId/runs
+    - GET /api/v1/projects/:projectId/openings
+    - GET /api/v1/projects/:projectId/map
+    - GET /api/v1/projects/:projectId/evidence
+    - POST /api/v1/projects/:projectId/evidence
+    - GET /api/v1/runs/:runId
+    - GET /api/v1/evidence/:evidenceId
+    - GET /app
+    - GET /app/p/:projectId
+    - GET /app/runs/:runId
+    - GET /app/team/:orgId
+database: { prepare: APP_DB_PASSWORD=crossbleed-check-password node --import tsx db/migrate.ts }
+owner: { company: org.id, person: user.id }
+roles:
+  - { name: owner, where: { member.role: owner } }
+  - { name: reviewer, where: { member.role: reviewer } }
+  - { name: auditor, where: { member.role: auditor } }
+sign_in:
+  {
+    command: "BETTER_AUTH_SECRET=crossbleed-check-only-secret-0001 node --import tsx db/session.ts {person.id}",
+    header: cookie,
+  }
+headers: { origin: "http://localhost:4620" }
+shared: [schema_migration, verification, rateLimit]
+skip: [session, passkey, account]
+fixed:
+  run.status: finished
+  run.branch: main
+  run.pull_request: null
+  run.result: '{"findings":[],"lost":[],"gaps":[],"nearMisses":[],"rush":{"requests":0,"leaked":0},"closed":1,"requests":1}'
+  project.default_branch: main
+  project.is_public: false
+  invite.used_at: null
+body:
+  PATCH /api/v1/orgs/:orgId/members: { user: "user.id#1", role: text }
+  POST /api/v1/orgs/:orgId/invites: { role: text }
+  POST /api/v1/projects: { team: org.id, name: text }
+  PATCH /api/v1/projects/:projectId: { name: text }
+values: { role: member }
+rush: { requests: 600, together: 40 }

@@ -1,6 +1,6 @@
 "use client";
 import type { Finding } from "@crossbleed/core";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useBench } from "@/bench/use-bench";
 import { shopById } from "@/lib/shops";
 import type { MapNode, MapThread, MapView } from "./map3d";
@@ -11,7 +11,13 @@ export function AccessMap({ findings }: { findings: Finding[] }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const labels = useRef<HTMLDivElement>(null);
   const view = useRef<MapView | null>(null);
-  const [flat, setFlat] = useState(() => matchMedia("(max-width: 720px)").matches);
+  const small = useSyncExternalStore(
+    () => () => {},
+    () => matchMedia("(max-width: 720px)").matches,
+    () => true, // the server sends the table, which needs no script
+  );
+  const [chosen, setFlat] = useState<boolean | null>(null);
+  const flat = chosen ?? small;
   const [person, setPerson] = useState<string | null>(null);
   const people = useMemo(() => [...new Set(findings.map((f) => f.viewer))], [findings]);
 

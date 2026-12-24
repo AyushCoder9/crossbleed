@@ -124,13 +124,16 @@ export class Harness {
       this.tables,
       { table: this.config.owner.company.slice(0, dot), column: this.config.owner.company.slice(dot + 1) },
       this.config.shared,
+      this.personRef()[0],
     );
     this.say("plant", `${this.config.companies} companies across ${this.tables.length} tables`);
     const [personTable] = this.personRef();
     const fixed: Record<string, unknown> = { ...this.config.fixed };
     // deal the roles out over each company's people
     for (const column of new Set(this.config.roles.flatMap((r) => Object.keys(r.where ?? {}))))
-      fixed[`${personTable}.${column}`] ??= this.config.roles.map((r) => r.where?.[column] ?? null);
+      fixed[column.includes(".") ? column : `${personTable}.${column}`] ??= this.config.roles.map(
+        (r) => r.where?.[column] ?? null,
+      );
     this.world = await new World(this.tables, this.owners, {
       companies: this.config.companies,
       rows: this.config.rows,
@@ -225,10 +228,14 @@ export class Harness {
   private person(viewer: Viewer, role: Role) {
     const [table] = this.personRef();
     const people = this.world.rowsOf(table, viewer.company);
-    const match = people.find((p) =>
-      Object.entries(role.where ?? {}).every(([k, v]) => String(p.values[k]) === String(v)),
-    );
-    return match ?? (role.where ? undefined : people[0]);
+    // a role may sit on the person, or on the table that joins people to companies ("member.role")
+    const fits = (p: (typeof people)[number]) =>
+      Object.entries(role.where ?? {}).every(([k, v]) => {
+        const dot = k.lastIndexOf(".");
+        const row = dot < 0 ? p : this.world.rowsOf(k.slice(0, dot), viewer.company).find((r) => r.slot === p.slot);
+        return String(row?.values[k.slice(dot + 1)]) === String(v);
+      });
+    return people.find(fits);
   }
   /** Replaces {person.email} and friends. */
   private fill(text: string, person: Record<string, unknown>, extra: Record<string, unknown> = {}) {
@@ -299,6 +306,7 @@ export class Harness {
       const r = await fetch(new URL(request.path, this.config.app.url), {
         method: request.method,
         headers: {
+          ...this.config.headers,
           ...this.sessions.get(viewer.id),
           ...(request.body === undefined ? {} : { "content-type": "application/json" }),
           accept: "application/json, */*",
@@ -340,6 +348,7 @@ export class Harness {
       tap: this.tap ?? undefined,
       rush: this.config.rush || undefined,
       settleMs: this.config.settle_ms,
+      values: this.config.values,
       onStep: this.say,
       ...more,
     });

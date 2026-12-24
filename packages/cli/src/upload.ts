@@ -4,6 +4,8 @@ import type { Saved } from "./commands.ts";
 export async function uploadRun(s: Saved, lock: string): Promise<string> {
   const base = process.env.CROSSBLEED_URL!.replace(/\/$/, "");
   const { ACTIONS_ID_TOKEN_REQUEST_URL: url, ACTIONS_ID_TOKEN_REQUEST_TOKEN: secret } = process.env;
+  const project = process.env.CROSSBLEED_PROJECT;
+  if (!project) return "Not uploaded: set CROSSBLEED_PROJECT to the project number from your settings page.";
   if (!url || !secret) return "Not uploaded: this job has no `id-token: write` permission.";
   const identity = await fetch(`${url}&audience=${encodeURIComponent(base)}`, {
     headers: { authorization: `Bearer ${secret}` },
@@ -13,7 +15,7 @@ export async function uploadRun(s: Saved, lock: string): Promise<string> {
   const start = await fetch(`${base}/api/v1/runs`, {
     method: "POST",
     headers: { authorization: `Bearer ${value}`, "content-type": "application/json" },
-    body: JSON.stringify({ version: "0.1.0" }),
+    body: JSON.stringify({ project, version: "0.1.0" }),
   });
   if (!start.ok) throw new Error(`the server said ${start.status}: ${(await start.text()).slice(0, 200)}`);
   const { id, token } = (await start.json()) as { id: string; token: string };

@@ -100,6 +100,8 @@ export interface RunResult {
   /** viewer and route pairs that were proven closed to other companies */
   closed: number;
   requests: number;
+  /** Members who opened at least one page that needs signing in. If this is empty, the run proved nothing. */
+  gotIn: string[];
   rush: { requests: number; leaked: number };
   ms: Record<string, number>;
 }

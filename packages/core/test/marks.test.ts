@@ -1,5 +1,14 @@
 import { expect, test } from "vitest";
-import { DEFAULT_KEY, encodeAmount, encodeMark, keyFrom, MAX_COLUMN, MAX_PERSON, ownersInside, scanMarks } from "../src/index.ts";
+import {
+  DEFAULT_KEY,
+  encodeAmount,
+  encodeMark,
+  keyFrom,
+  MAX_COLUMN,
+  MAX_PERSON,
+  ownersInside,
+  scanMarks,
+} from "../src/index.ts";
 import vectors from "./vectors.json" with { type: "json" };
 
 /** A small seeded generator, so a failure can be repeated. */
@@ -42,10 +51,11 @@ test("a total lists exactly the companies inside it, for every combination of 12
   for (let set = 1; set < 4096; set++) {
     let total = 0;
     const want: number[] = [];
-    for (let c = 1; c <= 12; c++) if (set & (1 << (c - 1))) {
-      total += encodeAmount(c, set % 7);
-      want.push(c);
-    }
+    for (let c = 1; c <= 12; c++)
+      if (set & (1 << (c - 1))) {
+        total += encodeAmount(c, set % 7);
+        want.push(c);
+      }
     expect([...ownersInside(total).keys()]).toEqual(want);
   }
 });

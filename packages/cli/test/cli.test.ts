@@ -73,6 +73,12 @@ describe.skipIf(!live)("crossbleed on the sample app", () => {
     expect(cross(["run"], { CROSSBLEED_DATABASE_URL: "postgres://nobody:x@127.0.0.1:1/x" }).code).toBe(2);
     expect(cross(["run"], { TILL_BUG: "no-such-bug" }).code).toBe(2);
     expect(cross(["frobnicate"]).code).toBe(2);
+    const file = join(dir, "crossbleed.yml");
+    const good = readFileSync(file, "utf8");
+    writeFileSync(file, good.replace(/sign_in:[\s\S]*?\nshared/, "sign_in: {}\nshared"));
+    const lockedOut = cross(["run"]);
+    writeFileSync(file, good);
+    expect(lockedOut).toMatchObject({ code: 2, out: expect.stringContaining("proves nothing") });
   }, 90_000);
 
   test("the report opens and holds no page contents", () => {

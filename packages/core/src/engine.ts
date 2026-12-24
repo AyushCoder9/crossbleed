@@ -35,6 +35,8 @@ export interface RunOptions {
   repeats?: number;
   /** How long to keep watching the database after a write, for background jobs. */
   settleMs?: number;
+  /** Fixed values for request fields, by name. */
+  values?: Record<string, unknown>;
   random?: () => number;
   onStep?: (step: string, detail: string) => void;
   only?: Partial<Record<"swap" | "witness" | "rush", boolean>>;
@@ -65,6 +67,7 @@ export class Engine {
   private readonly gaps = new Map<string, Gap>();
   private readonly near = new Map<string, NearMiss>();
   private readonly tested = new Set<string>();
+  private readonly gotIn = new Set<string>();
   private requests = 0;
   private rushed = { requests: 0, leaked: 0 };
   private readonly random: () => number;
@@ -101,6 +104,7 @@ export class Engine {
       nearMisses: [...this.near.values()],
       closed: [...this.tested].filter((t) => !open.has(t)).length,
       requests: this.requests,
+      gotIn: [...this.gotIn],
       rush: this.rushed,
       ms,
     };
@@ -173,7 +177,7 @@ export class Engine {
 
   private async markPass(looks: Look[], kept: Map<Look, Parts[]>) {
     const ownerWorked = new Set<string>();
-    const gotIn = new Set<string>();
+    const gotIn = this.gotIn;
     for (const look of looks) {
       this.o.tap?.take();
       const reply = await this.call(look.viewer, look.request);
@@ -391,14 +395,17 @@ export class Engine {
     if (!route.body) return undefined;
     const out: Record<string, unknown> = {};
     for (const [k, kind] of Object.entries(route.body)) {
-      if (kind === "text") out[k] = `edit ${this.o.world.fresh(viewer.company, slot)}`;
+      if (this.o.values && k in this.o.values) out[k] = this.o.values[k];
+      else if (kind === "text") out[k] = `edit ${this.o.world.fresh(viewer.company, slot)}`;
       else if (kind === "amount") out[k] = 4200 + slot;
       else if (kind === "number") out[k] = 7 + slot;
       else if (kind === "bool") out[k] = slot % 2 === 0;
       else if (kind.includes(".")) {
-        const dot = kind.lastIndexOf(".");
-        const row = this.o.world.rowsOf(kind.slice(0, dot), victim ?? HOME)[0];
-        out[k] = row?.values[kind.slice(dot + 1)];
+        // "users.id#1" means the second planted person
+        const [ref, nth] = kind.split("#");
+        const dot = ref.lastIndexOf(".");
+        const row = this.o.world.rowsOf(ref.slice(0, dot), victim ?? HOME)[Number(nth ?? 0)];
+        out[k] = row?.values[ref.slice(dot + 1)];
       }
     }
     return out;

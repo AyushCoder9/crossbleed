@@ -1,146 +1,146 @@
 [
- {
-  "key": null,
-  "person": 0,
-  "column": 0,
-  "mark": "xciihi23a2hx"
- },
- {
-  "key": null,
-  "person": 1,
-  "column": 1,
-  "mark": "jdqsud5d3kmv"
- },
- {
-  "key": null,
-  "person": 2,
-  "column": 7,
-  "mark": "vt3kb5rgwvn5"
- },
- {
-  "key": null,
-  "person": 16383,
-  "column": 65535,
-  "mark": "h7o7hup7zaj4"
- },
- {
-  "key": null,
-  "person": 513,
-  "column": 42,
-  "mark": "kpkgtw2khpil"
- },
- {
-  "key": null,
-  "person": 8191,
-  "column": 30000,
-  "mark": "i3ci5fe5o4sy"
- },
- {
-  "key": "till",
-  "person": 0,
-  "column": 0,
-  "mark": "2l3dqberhrxk"
- },
- {
-  "key": "till",
-  "person": 1,
-  "column": 1,
-  "mark": "jarkejyumfjb"
- },
- {
-  "key": "till",
-  "person": 2,
-  "column": 7,
-  "mark": "jhjcmov7j747"
- },
- {
-  "key": "till",
-  "person": 16383,
-  "column": 65535,
-  "mark": "wsehusvhhoww"
- },
- {
-  "key": "till",
-  "person": 513,
-  "column": 42,
-  "mark": "iwq3ysg5tkh3"
- },
- {
-  "key": "till",
-  "person": 8191,
-  "column": 30000,
-  "mark": "qth7xrm2cx6o"
- },
- {
-  "key": "crossbleed",
-  "person": 0,
-  "column": 0,
-  "mark": "z2vkxy7kxcwy"
- },
- {
-  "key": "crossbleed",
-  "person": 1,
-  "column": 1,
-  "mark": "4n5mqi2zmonr"
- },
- {
-  "key": "crossbleed",
-  "person": 2,
-  "column": 7,
-  "mark": "bh7q7wvenjnx"
- },
- {
-  "key": "crossbleed",
-  "person": 16383,
-  "column": 65535,
-  "mark": "vxpdlkpjwutp"
- },
- {
-  "key": "crossbleed",
-  "person": 513,
-  "column": 42,
-  "mark": "xx6lvrl3lqby"
- },
- {
-  "key": "crossbleed",
-  "person": 8191,
-  "column": 30000,
-  "mark": "iycdu545ayen"
- },
- {
-  "key": "ünïcode",
-  "person": 0,
-  "column": 0,
-  "mark": "5f64vmjt5vwz"
- },
- {
-  "key": "ünïcode",
-  "person": 1,
-  "column": 1,
-  "mark": "6szfhqusyev4"
- },
- {
-  "key": "ünïcode",
-  "person": 2,
-  "column": 7,
-  "mark": "ko5xvx2awddq"
- },
- {
-  "key": "ünïcode",
-  "person": 16383,
-  "column": 65535,
-  "mark": "pchghcrsgqa6"
- },
- {
-  "key": "ünïcode",
-  "person": 513,
-  "column": 42,
-  "mark": "ogzisbz4uhe3"
- },
- {
-  "key": "ünïcode",
-  "person": 8191,
-  "column": 30000,
-  "mark": "f7sfliz6cftp"
- }
+  {
+    "key": null,
+    "person": 0,
+    "column": 0,
+    "mark": "xciihi23a2hx"
+  },
+  {
+    "key": null,
+    "person": 1,
+    "column": 1,
+    "mark": "jdqsud5d3kmv"
+  },
+  {
+    "key": null,
+    "person": 2,
+    "column": 7,
+    "mark": "vt3kb5rgwvn5"
+  },
+  {
+    "key": null,
+    "person": 16383,
+    "column": 65535,
+    "mark": "h7o7hup7zaj4"
+  },
+  {
+    "key": null,
+    "person": 513,
+    "column": 42,
+    "mark": "kpkgtw2khpil"
+  },
+  {
+    "key": null,
+    "person": 8191,
+    "column": 30000,
+    "mark": "i3ci5fe5o4sy"
+  },
+  {
+    "key": "till",
+    "person": 0,
+    "column": 0,
+    "mark": "2l3dqberhrxk"
+  },
+  {
+    "key": "till",
+    "person": 1,
+    "column": 1,
+    "mark": "jarkejyumfjb"
+  },
+  {
+    "key": "till",
+    "person": 2,
+    "column": 7,
+    "mark": "jhjcmov7j747"
+  },
+  {
+    "key": "till",
+    "person": 16383,
+    "column": 65535,
+    "mark": "wsehusvhhoww"
+  },
+  {
+    "key": "till",
+    "person": 513,
+    "column": 42,
+    "mark": "iwq3ysg5tkh3"
+  },
+  {
+    "key": "till",
+    "person": 8191,
+    "column": 30000,
+    "mark": "qth7xrm2cx6o"
+  },
+  {
+    "key": "crossbleed",
+    "person": 0,
+    "column": 0,
+    "mark": "z2vkxy7kxcwy"
+  },
+  {
+    "key": "crossbleed",
+    "person": 1,
+    "column": 1,
+    "mark": "4n5mqi2zmonr"
+  },
+  {
+    "key": "crossbleed",
+    "person": 2,
+    "column": 7,
+    "mark": "bh7q7wvenjnx"
+  },
+  {
+    "key": "crossbleed",
+    "person": 16383,
+    "column": 65535,
+    "mark": "vxpdlkpjwutp"
+  },
+  {
+    "key": "crossbleed",
+    "person": 513,
+    "column": 42,
+    "mark": "xx6lvrl3lqby"
+  },
+  {
+    "key": "crossbleed",
+    "person": 8191,
+    "column": 30000,
+    "mark": "iycdu545ayen"
+  },
+  {
+    "key": "ünïcode",
+    "person": 0,
+    "column": 0,
+    "mark": "5f64vmjt5vwz"
+  },
+  {
+    "key": "ünïcode",
+    "person": 1,
+    "column": 1,
+    "mark": "6szfhqusyev4"
+  },
+  {
+    "key": "ünïcode",
+    "person": 2,
+    "column": 7,
+    "mark": "ko5xvx2awddq"
+  },
+  {
+    "key": "ünïcode",
+    "person": 16383,
+    "column": 65535,
+    "mark": "pchghcrsgqa6"
+  },
+  {
+    "key": "ünïcode",
+    "person": 513,
+    "column": 42,
+    "mark": "ogzisbz4uhe3"
+  },
+  {
+    "key": "ünïcode",
+    "person": 8191,
+    "column": 30000,
+    "mark": "f7sfliz6cftp"
+  }
 ]

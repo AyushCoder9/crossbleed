@@ -95,6 +95,10 @@ async function withHarness<T>(flags: Flags, use: (h: Harness, c: Config) => Prom
 export async function run(flags: Flags): Promise<number> {
   const result = await withHarness(flags, async (h) => {
     const r = await h.check();
+    if (!r.gotIn.some((id) => h.viewers.some((v) => v.id === id && !v.outsider)))
+      throw new HarnessError(
+        "Nobody who signed in could open a single page, so this run proves nothing. Check sign_in and roles in crossbleed.yml.",
+      );
     // a second, slower crowd: answers are held so requests from different customers really overlap
     if (h.config.rush) {
       h.hold(3);

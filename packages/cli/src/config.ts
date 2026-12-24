@@ -42,6 +42,10 @@ export interface Config {
   ids: Record<string, string>;
   body: Record<string, Record<string, string>>;
   never_call: string[];
+  /** Sent with every request */
+  headers: Record<string, string>;
+  /** Fixed values for request fields, by name */
+  values: Record<string, unknown>;
   rush: { requests: number; together: number } | false;
   companies: number;
   rows: number;
@@ -77,6 +81,8 @@ export function loadConfig(file?: string): { config: Config; dir: string; file: 
     "ids",
     "body",
     "never_call",
+    "headers",
+    "values",
     "rush",
     "companies",
     "rows",
@@ -115,6 +121,8 @@ export function loadConfig(file?: string): { config: Config; dir: string; file: 
       ids: c.ids ?? {},
       body: c.body ?? {},
       never_call: c.never_call ?? [],
+      headers: c.headers ?? {},
+      values: c.values ?? {},
       rush: c.rush === false ? false : { requests: 1000, together: 50, ...(c.rush ?? {}) },
       companies: Math.min(12, Math.max(3, c.companies ?? 4)),
       rows: Math.min(3, Math.max(1, c.rows ?? Math.max(1, Math.min(3, c.roles?.length ?? 2)))),

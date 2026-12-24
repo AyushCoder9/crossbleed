@@ -188,8 +188,9 @@ export function guessCompany(tables: Table[]): { table: string; column: string }
 }
 
 /** Shortest chain of foreign keys from every table to the company table. Required links beat optional ones. */
-function ownersOf(tables: Table[], company: string): Map<string, Step[]> {
+function ownersOf(tables: Table[], company: string, people?: string): Map<string, Step[]> {
   const paths = new Map<string, Step[]>([[company, []]]);
+  if (people) paths.set(people, []);
   for (const optional of [false, true]) {
     let grew = true;
     while (grew) {
@@ -221,9 +222,12 @@ export function findOwners(
   tables: Table[],
   company: { table: string; column: string },
   shared: string[] = [],
+  person?: string,
 ): Ownership {
   if (!tables.some((t) => t.name === company.table)) throw new Error(`There is no table called ${company.table}.`);
-  const paths = ownersOf(tables, company.table);
+  let paths = ownersOf(tables, company.table);
+  // people who can join several companies have no link of their own; each planted person then belongs to the company they were made for
+  if (person && !paths.has(person)) paths = ownersOf(tables, company.table, person);
   for (const s of shared) paths.delete(s);
   return {
     company,

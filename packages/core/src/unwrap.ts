@@ -37,7 +37,8 @@ function fromBase64(text: string): Uint8Array | null {
   }
 }
 
-const printable = (b: Uint8Array) => b.length > 0 && b.subarray(0, 64).every((c) => (c >= 32 && c < 127) || c === 9 || c === 10 || c === 13 || c >= 0xc2);
+const printable = (b: Uint8Array) =>
+  b.length > 0 && b.subarray(0, 64).every((c) => (c >= 32 && c < 127) || c === 9 || c === 10 || c === 13 || c >= 0xc2);
 
 /** Every layer that could be opened, the outermost first. Stops at three layers or 20 MB. */
 export async function unwrap(body: string | Uint8Array, depth = 3): Promise<(string | Uint8Array)[]> {
