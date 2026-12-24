@@ -8,7 +8,12 @@
       "!prototypes",
       "!docs",
       "!**/public",
-      "!graphify-out"
+      "!graphify-out",
+      "!**/files.json",
+      "!**/sample-runs.json",
+      "!**/openapi.json",
+      "!bench/results.json",
+      "!**/vectors.json"
     ]
   },
   "formatter": {

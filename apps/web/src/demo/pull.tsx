@@ -2,6 +2,7 @@
 import { HANDLERS } from "@crossbleed/sample";
 import { useState } from "react";
 import { useBench } from "@/bench/use-bench";
+import { Scroll } from "@/ui/scroll";
 import { Valve } from "@/ui/valve";
 
 /** Longest common lines, enough for a short handler. */
@@ -24,14 +25,14 @@ function lineDiff(a: string[], b: string[]) {
   return out;
 }
 const Diff = ({ lines }: { lines: [string, string][] }) => (
-  <pre className="diff">
+  <Scroll as="pre" className="diff" label="Code">
     {lines.map(([s, l], i) => (
       <span key={`${i}${l}`} className={s === "+" ? "add" : s === "-" ? "del" : ""}>
         {s} {l}
         {"\n"}
       </span>
     ))}
-  </pre>
+  </Scroll>
 );
 
 export function Pull() {

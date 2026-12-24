@@ -1,0 +1,85 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
+env: { NEXT_TELEMETRY_DISABLED: 1 }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      CROSSBLEED_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+      CLOUD_TEST_URL: postgres://postgres:postgres@127.0.0.1:5432/cloud_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @crossbleed/web bench
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -c 'create database cloud_test'
+      - run: pnpm test
+      - name: Benchmark, which fails on any false alarm or fewer than 37 caught
+        run: pnpm --filter @crossbleed/bench bench
+        env: { BENCH_MIN: 37 }
+      - run: pnpm --filter @crossbleed/web build
+      - name: Crossbleed on its own cloud app
+        run: node ../../packages/cli/dist/cli.js run
+        working-directory: apps/web
+      - name: Python plugin
+        run: |
+          python3 -m venv /tmp/v && /tmp/v/bin/pip -q install -e packages/python
+          cd packages/python && /tmp/v/bin/python -m pytest -q
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy: { fail-fast: false, matrix: { version: [16, 17, 19] } }
+    services:
+      postgres:
+        image: postgres:${{ matrix.version }}
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 3s --health-retries 30
+    env: { CROSSBLEED_DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:5432/postgres" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter crossbleed test
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 3s --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @crossbleed/web build
+      - run: pnpm --filter @crossbleed/e2e exec playwright install --with-deps chromium webkit
+      - run: pnpm --filter @crossbleed/e2e e2e
+        env: { E2E_DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:5432/postgres" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with: { name: screenshots, path: e2e/test-results }

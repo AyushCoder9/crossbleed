@@ -1,0 +1,21 @@
+name: Crossbleed
+description: Stops a pull request that opens a path between two of your customers.
+inputs:
+  working-directory: { description: Folder with crossbleed.yml, default: "." }
+  project: { description: Project number on Crossbleed cloud. Leave out to run without an account., default: "" }
+  url: { description: Crossbleed cloud address, default: "https://crossbleed.vercel.app" }
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        [ -z "$GITHUB_BASE_REF" ] || git fetch --quiet --depth=200 origin "$GITHUB_BASE_REF:refs/remotes/origin/$GITHUB_BASE_REF"
+        node "$GITHUB_ACTION_PATH/packages/cli/dist/cli.js" --version >/dev/null 2>&1 && run="node $GITHUB_ACTION_PATH/packages/cli/dist/cli.js" || run="npx --yes $CLOUD/crossbleed.tgz"
+        [ -z "$CROSSBLEED_PROJECT" ] || export CROSSBLEED_URL="$CLOUD"
+        $run run
+      env:
+        CLOUD: ${{ inputs.url }}
+        CROSSBLEED_PROJECT: ${{ inputs.project }}
+        CROSSBLEED_PR: ${{ github.event.pull_request.number }}
+        GITHUB_TOKEN: ${{ github.token }}

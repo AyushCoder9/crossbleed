@@ -1,8 +1,8 @@
 import "@/app/demo/demo.css";
+import { notFound, redirect } from "next/navigation";
 import { Refuse } from "@/server/api";
 import { cloudReady, whoami } from "@/server/auth-ready";
 import { Header } from "@/ui/header";
-import { notFound, redirect } from "next/navigation";
 import { Account } from "./client";
 
 export async function Frame({

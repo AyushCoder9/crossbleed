@@ -1,0 +1,899 @@
+{
+  "totals": {
+    "cases": 40,
+    "crossbleed": {
+      "caught": 39,
+      "falseAlarms": 0
+    },
+    "statusCode": {
+      "caught": 15,
+      "falseAlarms": 6
+    },
+    "valueSearch": {
+      "caught": 4,
+      "falseAlarms": 0
+    }
+  },
+  "rows": [
+    {
+      "group": "missing condition",
+      "name": "record by id",
+      "broken": {
+        "flagged": true,
+        "by": "mark",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": true,
+        "search": true
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    },
+    {
+      "group": "missing condition",
+      "name": "whole list",
+      "broken": {
+        "flagged": true,
+        "by": "mark",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": false,
+        "search": true
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    },
+    {
+      "group": "missing condition",
+      "name": "joined table",
+      "broken": {
+        "flagged": true,
+        "by": "mark",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": false,
+        "search": true
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    },
+    {
+      "group": "missing condition",
+      "name": "or without brackets",
+      "broken": {
+        "flagged": true,
+        "by": "mark",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": false,
+        "search": true
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    },
+    {
+      "group": "missing condition",
+      "name": "signed-out page",
+      "broken": {
+        "flagged": true,
+        "by": "swap",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": true,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    },
+    {
+      "group": "id in the body",
+      "name": "attach a customer",
+      "broken": {
+        "flagged": true,
+        "by": "witness",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": true,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    },
+    {
+      "group": "id in the body",
+      "name": "batch edit",
+      "broken": {
+        "flagged": true,
+        "by": "witness",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": true,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": true,
+        "search": false
+      }
+    },
+    {
+      "group": "id in the body",
+      "name": "shop chosen by the caller",
+      "broken": {
+        "flagged": true,
+        "by": "witness",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": true,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": true,
+        "search": false
+      }
+    },
+    {
+      "group": "writes",
+      "name": "edit by address",
+      "broken": {
+        "flagged": true,
+        "by": "witness",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": true,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": true,
+        "search": false
+      }
+    },
+    {
+      "group": "writes",
+      "name": "saved, then refused",
+      "broken": {
+        "flagged": true,
+        "by": "witness",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": false,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    },
+    {
+      "group": "writes",
+      "name": "delete by address",
+      "broken": {
+        "flagged": true,
+        "by": "witness",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": true,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": true,
+        "search": false
+      }
+    },
+    {
+      "group": "writes",
+      "name": "silent change on a different table",
+      "broken": {
+        "flagged": true,
+        "by": "witness",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": true,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": true,
+        "search": false
+      }
+    },
+    {
+      "group": "shared cache",
+      "name": "one key for everybody",
+      "broken": {
+        "flagged": true,
+        "by": "rush",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": false,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    },
+    {
+      "group": "shared cache",
+      "name": "key without the shop",
+      "broken": {
+        "flagged": true,
+        "by": "mark",
+        "stuck": "the page changes too much on its own to judge"
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": false,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    },
+    {
+      "group": "shared cache",
+      "name": "last search kept",
+      "broken": {
+        "flagged": true,
+        "by": "rush",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": false,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    },
+    {
+      "group": "totals",
+      "name": "sum",
+      "broken": {
+        "flagged": true,
+        "by": "swap",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": false,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    },
+    {
+      "group": "totals",
+      "name": "count",
+      "broken": {
+        "flagged": true,
+        "by": "swap",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": false,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    },
+    {
+      "group": "totals",
+      "name": "average, rounded",
+      "broken": {
+        "flagged": true,
+        "by": "swap",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": false,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    },
+    {
+      "group": "totals",
+      "name": "count of yes/no",
+      "broken": {
+        "flagged": true,
+        "by": "swap",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": false,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    },
+    {
+      "group": "totals",
+      "name": "highest value",
+      "broken": {
+        "flagged": true,
+        "by": "mark",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": false,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    },
+    {
+      "group": "totals",
+      "name": "my share of all sales",
+      "broken": {
+        "flagged": true,
+        "by": "swap",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": false,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    },
+    {
+      "group": "order",
+      "name": "ranking of ids",
+      "broken": {
+        "flagged": true,
+        "by": "swap",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": false,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    },
+    {
+      "group": "order",
+      "name": "my place among all shops",
+      "broken": {
+        "flagged": true,
+        "by": "swap",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": false,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    },
+    {
+      "group": "hashed or masked",
+      "name": "avatar hash",
+      "broken": {
+        "flagged": true,
+        "by": "swap",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": true,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    },
+    {
+      "group": "hashed or masked",
+      "name": "last four digits",
+      "broken": {
+        "flagged": true,
+        "by": "swap",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": true,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    },
+    {
+      "group": "hashed or masked",
+      "name": "first letters",
+      "broken": {
+        "flagged": true,
+        "by": "swap",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": true,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    },
+    {
+      "group": "exports",
+      "name": "CSV as base64",
+      "broken": {
+        "flagged": true,
+        "by": "swap",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": false,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    },
+    {
+      "group": "exports",
+      "name": "values inside a token",
+      "broken": {
+        "flagged": true,
+        "by": "swap",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": true,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    },
+    {
+      "group": "exports",
+      "name": "encoded in an address",
+      "broken": {
+        "flagged": true,
+        "by": "swap",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": true,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    },
+    {
+      "group": "exports",
+      "name": "upper case",
+      "broken": {
+        "flagged": true,
+        "by": "mark",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": true,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    },
+    {
+      "group": "shared connection",
+      "name": "setting left behind",
+      "broken": {
+        "flagged": true,
+        "by": "rush",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": false,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    },
+    {
+      "group": "shared connection",
+      "name": "temporary choice stored in a table",
+      "broken": {
+        "flagged": true,
+        "by": "rush",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": false,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    },
+    {
+      "group": "variable shared across requests",
+      "name": "current person",
+      "broken": {
+        "flagged": true,
+        "by": "rush",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": false,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    },
+    {
+      "group": "variable shared across requests",
+      "name": "result list reused",
+      "broken": {
+        "flagged": true,
+        "by": "rush",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": false,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    },
+    {
+      "group": "search",
+      "name": "suggestions",
+      "broken": {
+        "flagged": true,
+        "by": "swap",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": false,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    },
+    {
+      "group": "search",
+      "name": "number of matches",
+      "broken": {
+        "flagged": true,
+        "by": "swap",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": false,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    },
+    {
+      "group": "answers that differ",
+      "name": "different refusal",
+      "broken": {
+        "flagged": true,
+        "by": "swap",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": false,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    },
+    {
+      "group": "answers that differ",
+      "name": "that email is taken",
+      "broken": {
+        "flagged": true,
+        "by": "swap",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": true,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": true,
+        "search": false
+      }
+    },
+    {
+      "group": "answers that differ",
+      "name": "that receipt exists",
+      "broken": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": false,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    },
+    {
+      "group": "rare",
+      "name": "leaks once in 2,000 loads",
+      "broken": {
+        "flagged": true,
+        "by": "rush",
+        "stuck": ""
+      },
+      "fixed": {
+        "flagged": false,
+        "by": "",
+        "stuck": ""
+      },
+      "simpleBroken": {
+        "status": false,
+        "search": false
+      },
+      "simpleFixed": {
+        "status": false,
+        "search": false
+      }
+    }
+  ]
+}

@@ -220,8 +220,8 @@ class Stop extends Error {
 const MESSAGE: Record<number, string> = { 401: "Please sign in", 403: "Forbidden", 404: "Not found" };
 
 /** Compiles the handlers and answers requests. The same code runs in the browser tab and behind a real HTTP server. */
-export function createTill(changes: Record<string, string> = {}) {
-  const table = ROUTES.map((r) => ({
+export function createTill(changes: Record<string, string> = {}, routes: Route[] = ROUTES) {
+  const table = routes.map((r) => ({
     id: `${r.method} ${r.path}`,
     method: r.method,
     names: [...r.path.matchAll(/:(\w+)/g)].map((m) => m[1]),

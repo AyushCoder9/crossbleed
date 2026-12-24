@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { audit, bodyOf, Refuse, route, teamAccess } from "@/server/api";
 import { asTeam } from "@/server/db";
+
 type P = { id: string };
 export const GET = route<P>(async (_, { id }) => {
   const a = await teamAccess(id);

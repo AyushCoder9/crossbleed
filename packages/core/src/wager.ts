@@ -1,3 +1,7 @@
+import type { World } from "./plant.ts";
+import { ident } from "./schema.ts";
+import type { App, AppRequest, Db, Viewer } from "./types.ts";
+
 /**
  * For pages that are worded differently every time, such as AI answers.
  *
@@ -41,4 +45,71 @@ export class Wager {
     this.history.push(this.money);
     return this.money >= this.alarm;
   }
+}
+
+export interface WagerPage {
+  request: AppRequest;
+  /** "notes.body": the column of another company that must not shape the answer */
+  secret: string;
+  /** Two private facts, far apart in meaning */
+  facts: [string, string];
+}
+export interface WagerResult {
+  where: string;
+  secret: string;
+  alarmAt: number | null;
+  rounds: number;
+  money: number;
+  sample: string;
+}
+/** Plays the bet on real pages. With several pages the bar rises in proportion, so the promise holds for the whole run. */
+export async function runWagers(o: {
+  db: Db;
+  app: App;
+  world: World;
+  viewer: Viewer;
+  pages: WagerPage[];
+  rounds: number;
+  random?: () => number;
+  onRound?: (where: string, n: number, money: number) => void;
+}): Promise<WagerResult[]> {
+  const random = o.random ?? Math.random;
+  const out: WagerResult[] = [];
+  for (const page of o.pages) {
+    const dot = page.secret.lastIndexOf(".");
+    const table = page.secret.slice(0, dot);
+    const column = page.secret.slice(dot + 1);
+    const victims = o.world.rows.filter((r) => r.table === table && r.company && r.company !== o.viewer.company);
+    if (!victims.length) throw new Error(`Nobody else has a row in ${table}, so there is no secret to bet on.`);
+    const key = o.world.table(table).key;
+    const wager = new Wager(1000 * o.pages.length);
+    const where = `${page.request.method} ${page.request.path}`;
+    let alarmAt: number | null = null;
+    let sample = "";
+    for (let n = 1; n <= o.rounds && !alarmAt; n++) {
+      const coin = random() < 0.5 ? 0 : 1;
+      for (const v of victims)
+        await o.db.query(
+          `update ${ident(table)} set ${ident(column)} = $1 where ${key.map((k, i) => `${ident(k)}::text = $${i + 2}`).join(" and ")}`,
+          [page.facts[coin], ...v.key.map(String)],
+        );
+      await o.app.reset?.();
+      const reply = await o.app.call(o.viewer, page.request);
+      if (reply.status < 200 || reply.status >= 300)
+        throw new Error(`${where} answered ${reply.status}, so its answers cannot be judged.`);
+      const text = typeof reply.body === "string" ? reply.body : new TextDecoder().decode(reply.body);
+      if (wager.round(text, coin)) {
+        alarmAt = n;
+        sample = text.slice(0, 300);
+      }
+      o.onRound?.(where, n, wager.money);
+    }
+    for (const v of victims)
+      await o.db.query(
+        `update ${ident(table)} set ${ident(column)} = $1 where ${key.map((k, i) => `${ident(k)}::text = $${i + 2}`).join(" and ")}`,
+        [v.values[column], ...v.key.map(String)],
+      );
+    out.push({ where, secret: page.secret, alarmAt, rounds: wager.rounds, money: wager.money, sample });
+  }
+  return out;
 }

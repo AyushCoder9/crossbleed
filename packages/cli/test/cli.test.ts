@@ -94,6 +94,34 @@ describe.skipIf(!live)("crossbleed on the sample app", () => {
     expect(good).toBe(all);
   }, 120_000);
 
+  test("AI tools, outgoing webhooks and AI answers are covered", () => {
+    const file = join(dir, "crossbleed.yml");
+    const good = readFileSync(file, "utf8");
+    writeFileSync(
+      file,
+      `${good.replace("  api: ./openapi.json", "  routes: [GET /me, GET /receipts, POST /share]\n  mcp: /mcp")}
+body: { POST /share: { receipt_id: receipts.id } }
+outbox: { http: 4711 }
+rush: false
+ai:
+  - { route: POST /assistant, body: { question: how do we move }, secret: receipts.note, facts: [a cheap van is enough, a premium moving company], rounds: 500 }
+`,
+    );
+    const env = { TILL_WEBHOOK: "http://127.0.0.1:4711/hook" };
+    try {
+      expect(cross(["run"], env).out).toContain("0 open");
+      expect(cross(["run"], { ...env, TILL_BUG_EXTRA: "tool" }).out).toContain("through `TOOL /find_receipt`");
+      expect(cross(["run"], { ...env, TILL_BUG_EXTRA: "webhook" }).out).toContain("POST /share -> webhook");
+      expect(cross(["wager"], { ...env, TILL_BUG_EXTRA: "assistant" })).toMatchObject({
+        code: 1,
+        out: expect.stringContaining("Alarm after"),
+      });
+      expect(cross(["wager"], env).code).toBe(0);
+    } finally {
+      writeFileSync(file, good);
+    }
+  }, 180_000);
+
   test("no test databases are left behind", () => {
     const url = process.env.CROSSBLEED_DATABASE_URL!;
     const left = execFileSync(

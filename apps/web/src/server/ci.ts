@@ -86,7 +86,7 @@ const note = z
     until: short.optional(),
   })
   .nullish();
-const check = z.enum(["mark", "swap", "witness", "rush"]);
+const check = z.enum(["mark", "swap", "witness", "rush", "wager", "outbox"]);
 export const Result = z.object({
   at: z.iso.datetime(),
   pass: z.boolean(),
@@ -113,7 +113,9 @@ export const Result = z.object({
 });
 export type Result = z.infer<typeof Result>;
 
-const blocking = (r: Result) => r.findings.filter((f) => (f.whose === "other company" || f.outsider) && (f.state === "new" || f.state === "expired")).length;
+const blocking = (r: Result) =>
+  r.findings.filter((f) => (f.whose === "other company" || f.outsider) && (f.state === "new" || f.state === "expired"))
+    .length;
 
 export async function finishRun(authorization: string | null, run: string, r: Result) {
   const token = /^Bearer (.+)$/.exec(authorization ?? "")?.[1];

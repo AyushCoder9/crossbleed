@@ -43,7 +43,12 @@ export interface Route {
   /** parameter -> "table.column" it refers to */
   ids: Record<string, string>;
   body?: Record<string, FieldKind>;
+  /** For routes whose method does not say it, such as a search sent with POST or an AI tool. */
+  reads?: boolean;
+  writes?: boolean;
 }
+export const isRead = (r: Route) => r.reads ?? (r.method === "GET" || r.method === "HEAD");
+export const isWrite = (r: Route) => r.writes ?? !isRead(r);
 export const routeId = (r: Pick<Route, "method" | "path">) => `${r.method} ${r.path}`;
 
 export type Whose = "own company" | "other company";
@@ -59,7 +64,15 @@ export interface Fact {
 }
 export const factId = (f: Fact) => [f.viewer, f.whose, f.can, f.what, f.where].join(" | ");
 
-export type CheckName = "mark" | "swap" | "witness" | "rush";
+export type CheckName = "mark" | "swap" | "witness" | "rush" | "wager" | "outbox";
+/** Something the app sent out, caught by a stand-in server. */
+export interface Sent {
+  to: string;
+  body: string;
+}
+export interface Outbox {
+  take(): Sent[];
+}
 export interface Evidence {
   check: CheckName;
   viewer: string;

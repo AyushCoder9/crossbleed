@@ -10,6 +10,8 @@ const CHECKS = {
   swap: "Found by the swap",
   witness: "Found in the database’s own record",
   rush: "Found under load",
+  wager: "Found by the bet",
+  outbox: "Found in something the app sent out",
 };
 
 function Item({ f, first }: { f: Judged; first: boolean }) {

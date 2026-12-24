@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   factId,
+  isRead,
   type Judged,
   judge,
   type LockLine,
@@ -11,6 +12,7 @@ import {
   type RunResult,
   readLock,
   routeId,
+  runWagers,
   sentence,
   type Verdict,
   weaken,
@@ -103,7 +105,7 @@ export async function run(flags: Flags): Promise<number> {
     if (h.config.rush) {
       h.hold(3);
       const slow = await h.check({
-        routes: h.routes.filter((x) => x.method === "GET"),
+        routes: h.routes.filter((x) => isRead(x)),
         rush: { requests: Math.min(300, h.config.rush.requests), together: h.config.rush.together },
         only: { swap: false, witness: false },
       });
@@ -267,4 +269,36 @@ export async function strength(flags: Flags): Promise<number> {
     );
   }
   return 0;
+}
+
+/** The nightly test for AI answers. Slow by nature: it needs many answers to be sure. */
+export async function wager(flags: Flags): Promise<number> {
+  const results = await withHarness(flags, async (h, c) => {
+    if (!c.ai.length) throw new HarnessError("List your AI pages under `ai` in crossbleed.yml first.");
+    const viewer = h.viewers.find((v) => v.company === 1 && !v.outsider)!;
+    const say = sayer(flags);
+    return runWagers({
+      db: h.db,
+      app: h.app,
+      world: h.world,
+      viewer,
+      rounds: Math.max(...c.ai.map((a) => a.rounds ?? 400)),
+      pages: c.ai.map((a) => ({
+        request: { method: a.route.split(" ")[0], path: a.route.split(" ")[1], body: a.body },
+        secret: a.secret,
+        facts: a.facts,
+      })),
+      onRound: (where, n, money) =>
+        n % 50 === 0 && say("wager", `${where}: ${n} answers, bet at ${money.toPrecision(3)}`),
+    });
+  });
+  if (flags.json) console.log(JSON.stringify(results, null, 2));
+  else
+    for (const r of results)
+      console.log(
+        r.alarmAt
+          ? `open    ${r.where} uses another company's ${r.secret}. Alarm after ${r.alarmAt} answers.\n        for example: ${r.sample}`
+          : `quiet   ${r.where}: ${r.rounds} answers and no alarm. A leak that shows rarely can need more.`,
+      );
+  return results.some((r) => r.alarmAt) ? 1 : 0;
 }

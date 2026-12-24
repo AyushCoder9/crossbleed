@@ -2,6 +2,7 @@
 import { BUGS } from "@crossbleed/sample";
 import { useState } from "react";
 import { useBench } from "@/bench/use-bench";
+import { Scroll } from "@/ui/scroll";
 import { count } from "./parts";
 
 const TOTAL = 600;
@@ -34,7 +35,9 @@ export function Rush() {
           This version of “My profile” keeps the signed-in person in a variable that every request shares. Test it alone
           and it is always right.
         </p>
-        <pre className="code">{fixed ? "// the correct app: nothing is shared between requests" : bug.code}</pre>
+        <Scroll as="pre" className="code" label="Code">
+          {fixed ? "// the correct app: nothing is shared between requests" : bug.code}
+        </Scroll>
         <label className="pick">
           <input type="checkbox" checked={fixed} onChange={(e) => setFixed(e.target.checked)} />
           <span>Use the corrected code</span>

@@ -12,8 +12,9 @@ export function Header({ ghost = false, className = "" }: { ghost?: boolean; cla
         Crossbleed
       </Link>
       <Link href="/demo">Demo</Link>
-      <Link href="/#measured" className="hide-s">
-        Results
+      <Link href="/docs">Docs</Link>
+      <Link href="/app" className="hide-s" prefetch={false}>
+        Projects
       </Link>
       <button
         type="button"

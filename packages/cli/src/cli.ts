@@ -1,5 +1,5 @@
 import { parseArgs } from "node:util";
-import { approve, makeTest, replay, run, strength, update } from "./commands.ts";
+import { approve, makeTest, replay, run, strength, update, wager } from "./commands.ts";
 import { ConfigError } from "./config.ts";
 import { HarnessError } from "./harness.ts";
 import { init } from "./init.ts";
@@ -14,6 +14,7 @@ const HELP = `crossbleed: finds leaks between customers in every code change
   update                  add new facts about people's own data to the lock file
   test <id>               print a regression test (--kind vitest or pytest)
   strength                switch off safety rules one at a time; see what is missed
+  wager                   test AI answers with many rounds; meant for a nightly run
   mcp                     serve these checks to a coding agent over MCP
 
   --config <file>  --lock <file>  --json  --quiet`;
@@ -38,8 +39,10 @@ export async function main(argv: string[]): Promise<number> {
     if (!a) throw new HarnessError(`Say which one: crossbleed ${command} ${what}`);
     return a;
   };
-  if (values.version) return (console.log("0.1.0"), 0);
-  if (values.help || !command) return (console.log(HELP), 0);
+  if (values.version || values.help || !command) {
+    console.log(values.version ? "0.1.0" : HELP);
+    return 0;
+  }
   switch (command) {
     case "init":
       return init(a);
@@ -57,6 +60,8 @@ export async function main(argv: string[]): Promise<number> {
       return makeTest(need("<id>"), values);
     case "strength":
       return strength(values);
+    case "wager":
+      return wager(values);
     case "mcp":
       return (await import("./mcp.ts")).serve(values);
     default:

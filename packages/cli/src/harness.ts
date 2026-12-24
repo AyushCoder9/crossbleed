@@ -21,6 +21,8 @@ import {
 } from "@crossbleed/core";
 import pg from "pg";
 import type { Config, Role } from "./config.ts";
+import { McpClient, type McpTool, toolRoute } from "./mcp-client.ts";
+import { Catcher } from "./outbox.ts";
 import { build, fromHar, fromOpenApi } from "./routes.ts";
 import { PostgresTap } from "./tap.ts";
 
@@ -71,6 +73,8 @@ export class Harness {
   private pool!: pg.Pool;
   private tap: PostgresTap | null = null;
   private child: ChildProcess | null = null;
+  private catcher: Catcher | null = null;
+  private mcp: McpClient | null = null;
   private appLog = "";
   tables: Table[] = [];
   owners!: Ownership;
@@ -160,7 +164,7 @@ export class Harness {
 
   readRoutes() {
     const { api, har, routes, url } = this.config.app;
-    if (!api && !har && !routes?.length)
+    if (!api && !har && !routes?.length && !this.config.app.mcp)
       throw new HarnessError(
         "Set app.api to an OpenAPI file, app.har to a recording from your browser, or app.routes to a list, so Crossbleed knows which pages exist.",
       );
@@ -185,7 +189,8 @@ export class Harness {
     this.routes = all.filter(
       (r) => !skip.has(routeId(r)) && routeId(r) !== login && !seen.has(routeId(r)) && seen.add(routeId(r)),
     );
-    if (!this.routes.length) throw new HarnessError("The API description lists no routes to test.");
+    if (!this.routes.length && !this.config.app.mcp)
+      throw new HarnessError("The API description lists no routes to test.");
   }
 
   async startApp() {
@@ -302,6 +307,8 @@ export class Harness {
 
   readonly app: App = {
     call: async (viewer: Viewer, request: AppRequest, signal?: AbortSignal): Promise<Reply> => {
+      if (request.method === "TOOL")
+        return this.mcp!.call(viewer.id, this.sessions.get(viewer.id) ?? {}, request.path.slice(1), request.body);
       const limit = AbortSignal.timeout(15_000);
       const r = await fetch(new URL(request.path, this.config.app.url), {
         method: request.method,
@@ -334,9 +341,24 @@ export class Harness {
     await this.createDatabase();
     await this.plant();
     this.readRoutes();
+    this.catcher = await Catcher.open(this.config.outbox);
     await this.startApp();
     await this.signIn();
+    if (this.config.app.mcp) await this.readTools(this.config.app.mcp);
     return this;
+  }
+  /** An MCP server's tools are tested like pages: each is called as different customers. */
+  private async readTools(path: string) {
+    this.mcp = new McpClient(new URL(path, this.config.app.url));
+    const member = this.viewers.find((v) => v.company === 1 && !v.outsider)!;
+    const tools: McpTool[] = await this.mcp.tools(member.id, this.sessions.get(member.id) ?? {});
+    this.say("tools", tools.map((t) => t.name).join(", "));
+    const skip = new Set(this.config.never_call);
+    this.routes.push(
+      ...tools
+        .filter((t) => !skip.has(`TOOL /${t.name}`))
+        .map((t) => toolRoute(t, this.tables, this.config.body[`TOOL /${t.name}`])),
+    );
   }
   check(more: Partial<RunOptions> = {}): Promise<RunResult> {
     return runChecks({
@@ -346,6 +368,7 @@ export class Harness {
       routes: this.routes,
       viewers: this.viewers,
       tap: this.tap ?? undefined,
+      outbox: this.catcher ?? undefined,
       rush: this.config.rush || undefined,
       settleMs: this.config.settle_ms,
       values: this.config.values,
@@ -370,6 +393,7 @@ export class Harness {
       await Promise.race([new Promise((r) => this.child!.once("exit", r)), sleep(3000)]);
     }
     this.tap?.close();
+    this.catcher?.close();
     await this.pool?.end().catch(() => {});
     if (/^crossbleed_[a-z0-9]+_[0-9a-f]{6}$/.test(this.name))
       await this.admin.query(`drop database if exists "${this.name}" with (force)`).catch(() => {});

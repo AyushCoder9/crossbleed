@@ -23,6 +23,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${anybody.variable} ${b612.variable} ${mono.variable}`} suppressHydrationWarning>
       <head>
+        {/* biome-ignore lint/security/noDangerouslySetInnerHtml: a constant string, allowed by its hash */}
         <script dangerouslySetInnerHTML={{ __html: theme }} />
       </head>
       <body>{children}</body>

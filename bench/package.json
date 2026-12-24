@@ -1,0 +1,21 @@
+{
+  "name": "@crossbleed/bench",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "scripts": {
+    "bench": "node --import tsx run.ts",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@crossbleed/core": "workspace:*",
+    "@crossbleed/sample": "workspace:*"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  }
+}

@@ -4,6 +4,7 @@ import { Frame, need, when } from "@/cloud/frame";
 import { AccessMap } from "@/demo/map";
 import { projectAccess } from "@/server/api";
 import { SITE } from "@/server/auth";
+import { Scroll } from "@/ui/scroll";
 import { Valve } from "@/ui/valve";
 
 const TABS = [
@@ -109,7 +110,7 @@ export default async function Page({
       </nav>
       {tab === "runs" ? (
         runs.length ? (
-          <div className="scroll">
+          <Scroll>
             <table>
               <thead>
                 <tr>
@@ -147,14 +148,14 @@ export default async function Page({
                 ))}
               </tbody>
             </table>
-          </div>
+          </Scroll>
         ) : (
           <Connect id={id} />
         )
       ) : null}
       {tab === "openings" ? (
         data.openings.length ? (
-          <div className="scroll">
+          <Scroll>
             <table>
               <thead>
                 <tr>
@@ -185,7 +186,7 @@ export default async function Page({
                 ))}
               </tbody>
             </table>
-          </div>
+          </Scroll>
         ) : (
           <p>Nothing has been open on {project.default_branch}.</p>
         )
@@ -218,7 +219,7 @@ export default async function Page({
       ) : null}
       {tab === "approvals" ? (
         noted.length ? (
-          <div className="scroll">
+          <Scroll>
             <table>
               <thead>
                 <tr>
@@ -243,7 +244,7 @@ export default async function Page({
                 ))}
               </tbody>
             </table>
-          </div>
+          </Scroll>
         ) : (
           <p>
             Nothing is approved. Approvals are made in the pull request with <code>npx crossbleed approve</code>, and
@@ -324,7 +325,7 @@ function Connect({ id }: { id: string }) {
         Add this to <code>.github/workflows/crossbleed.yml</code>. GitHub proves who is calling, so there is no secret
         to store. The first repository that uses this project number keeps it.
       </p>
-      <pre className="code">{`name: Crossbleed
+      <Scroll as="pre" className="code" label="Code">{`name: Crossbleed
 on: [push, pull_request]
 permissions: { contents: read, id-token: write, pull-requests: write }
 jobs:
@@ -345,7 +346,7 @@ jobs:
           GITHUB_TOKEN: \${{ github.token }}
           CROSSBLEED_PR: \${{ github.event.pull_request.number }}
           CROSSBLEED_URL: ${SITE}
-          CROSSBLEED_PROJECT: ${id}`}</pre>
+          CROSSBLEED_PROJECT: ${id}`}</Scroll>
     </div>
   );
 }

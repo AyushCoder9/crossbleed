@@ -3,6 +3,7 @@ import type { Finding } from "@crossbleed/core";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useBench } from "@/bench/use-bench";
 import { shopById } from "@/lib/shops";
+import { Scroll } from "@/ui/scroll";
 import type { MapNode, MapThread, MapView } from "./map3d";
 import { ShopName } from "./parts";
 
@@ -75,7 +76,7 @@ export function AccessMap({ findings }: { findings: Finding[] }) {
         </button>
       </div>
       {flat ? (
-        <div className="scroll">
+        <Scroll>
           <table>
             <thead>
               <tr>
@@ -102,7 +103,7 @@ export function AccessMap({ findings }: { findings: Finding[] }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </Scroll>
       ) : (
         <div className="holo uv">
           {/* biome-ignore lint/a11y/noNoninteractiveTabindex: arrow keys turn the map */}

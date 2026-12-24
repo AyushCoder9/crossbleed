@@ -11,7 +11,10 @@ import {
   type Finding,
   factId,
   type Gap,
+  isRead,
+  isWrite,
   type NearMiss,
+  type Outbox,
   type Reply,
   type Route,
   type RunResult,
@@ -30,6 +33,8 @@ export interface RunOptions {
   routes: Route[];
   viewers: Viewer[];
   tap?: Tap;
+  /** Email and webhooks the app sent, if they are being caught. */
+  outbox?: Outbox;
   rush?: { requests: number; together: number };
   /** Repeats per side before a swap is believed. */
   repeats?: number;
@@ -158,13 +163,15 @@ export class Engine {
   private looks(): Look[] {
     const looks: Look[] = [];
     for (const route of this.o.routes) {
-      if (route.method !== "GET") continue;
+      if (!isRead(route)) continue;
       for (const viewer of this.viewersHere()) {
-        const targets = Object.keys(route.ids).length
-          ? [HOME, HOME + 1, HOME + 2].filter((c) => c <= this.o.world.options.companies)
-          : [HOME];
+        const targets =
+          Object.keys(route.ids).length || Object.values(route.body ?? {}).some((k) => k.includes("."))
+            ? [HOME, HOME + 1, HOME + 2].filter((c) => c <= this.o.world.options.companies)
+            : [HOME];
         for (const target of targets) {
           const request = this.request(route, target);
+          if (request && route.body) request.body = this.bodyFor(route, viewer, target, 0);
           if (request) looks.push({ viewer, route, request, target });
           else this.gap(viewer, route, "mark", "no record to ask for: this parameter could not be matched to a table");
         }
@@ -178,7 +185,14 @@ export class Engine {
   private async markPass(looks: Look[], kept: Map<Look, Parts[]>) {
     const ownerWorked = new Set<string>();
     const gotIn = this.gotIn;
+    const primed = new Set<string>();
     for (const look of looks) {
+      // the owner opens the page first, so a cache that forgets whose page it kept will hand it to the stranger
+      if (look.target !== HOME && !primed.has(look.request.path)) {
+        primed.add(look.request.path);
+        const owner = this.o.viewers.find((v) => v.company === look.target && !v.outsider);
+        if (owner) await this.call(owner, look.request);
+      }
       this.o.tap?.take();
       const reply = await this.call(look.viewer, look.request);
       const handed = this.o.tap?.take() ?? [];
@@ -288,7 +302,7 @@ export class Engine {
 
     // control: a changed company's own pages must move as well, or a cache is hiding the swap
     const controls = this.o.routes
-      .filter((r) => r.method === "GET")
+      .filter((r) => isRead(r))
       .flatMap((route) => {
         const viewer = this.o.viewers.find((v) => v.company === HOME + 1 && !v.outsider);
         const request = this.request(route, HOME + 1);
@@ -440,7 +454,7 @@ export class Engine {
   }
   private async writePass() {
     const { db, world } = this.o;
-    const routes = this.o.routes.filter((r) => r.method !== "GET" && r.method !== "HEAD");
+    const routes = this.o.routes.filter((r) => isWrite(r));
     if (!routes.length) return;
     const witness = new Witness(
       db,
@@ -476,6 +490,7 @@ export class Engine {
             await this.judgeChange(viewer, route, request, reply, c, handed);
             await this.judgeLinks(viewer, route, request, reply, c);
           }
+          await this.judgeSent(viewer, route, request, reply);
           await witness.undo(changes);
           await this.o.app.reset?.();
           if (!this.outsider(viewer) || t.label !== "own") this.tested.add(`${viewer.role}|${routeId(route)}`);
@@ -534,6 +549,24 @@ export class Engine {
         });
   }
 
+  /** Did an email or webhook set off by one company carry another company's data? */
+  private async judgeSent(viewer: Viewer, route: Route, request: AppRequest, reply: Reply) {
+    for (const sent of this.o.outbox?.take() ?? [])
+      for (const layer of await unwrap(sent.body))
+        for (const m of this.o.world.read(layer)) {
+          const out = { ...route, path: `${route.path} -> ${sent.to.split(":")[0]}` };
+          this.record(viewer, m.company, "read", m.column, out, {
+            check: "outbox",
+            viewer: viewer.id,
+            viewerCompany: viewer.company,
+            victimCompany: m.company,
+            request,
+            status: reply.status,
+            proof: `${m.mark} was sent to ${sent.to}`,
+          });
+        }
+  }
+
   /** A row of your own that now points at somebody else's record, such as your invoice with their customer on it. */
   private async judgeLinks(viewer: Viewer, route: Route, request: AppRequest, reply: Reply, c: Change) {
     if (!c.new) return;
@@ -563,14 +596,15 @@ export class Engine {
   private async rushPass() {
     const { requests, together } = this.o.rush!;
     const everyone = this.o.viewers.filter((v) => v.company > 0 && !v.outsider);
-    const routes = this.o.routes.filter((r) => r.method === "GET");
+    const routes = this.o.routes.filter((r) => isRead(r));
     if (!everyone.length || !routes.length) return;
     await this.o.app.reset?.();
     let sent = 0;
     const lane = async () => {
       while (sent < requests) {
         const n = sent++;
-        const viewer = everyone[n % everyone.length];
+        // at random: in a fixed rotation the same company would keep following itself
+        const viewer = everyone[Math.floor(this.random() * everyone.length)];
         const route = routes[Math.floor(n / everyone.length) % routes.length];
         const request = this.request(route, viewer.company);
         if (!request) continue;

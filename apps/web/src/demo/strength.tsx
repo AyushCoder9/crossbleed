@@ -1,5 +1,6 @@
 "use client";
 import { useBench } from "@/bench/use-bench";
+import { Scroll } from "@/ui/scroll";
 import { Valve } from "@/ui/valve";
 
 export function Strength() {
@@ -26,7 +27,7 @@ export function Strength() {
             <span className={good === rows.length ? "good" : "miss"}>{good}</span> of {rows.length} removed rules
             noticed
           </p>
-          <div className="scroll">
+          <Scroll>
             <table>
               <thead>
                 <tr>
@@ -54,7 +55,7 @@ export function Strength() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </Scroll>
           <p className="quiet">
             This is a small app where every rule sits in a query. Real apps will score lower, and the report lists each
             rule that was missed.

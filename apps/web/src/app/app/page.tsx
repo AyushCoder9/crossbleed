@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { AskFor } from "@/cloud/client";
+import { Act, AskFor } from "@/cloud/client";
 import { Frame, when } from "@/cloud/frame";
 import { myTeams, whoami } from "@/server/auth";
 import { asTeam } from "@/server/db";
@@ -60,7 +60,17 @@ export default async function Page() {
                 ))}
               </ul>
             ) : (
-              <p className="quiet">No projects yet.</p>
+              <div className="stack">
+                <p>
+                  No projects yet. The sample project has eight real runs of the practice app, so you can see every
+                  screen filled in.
+                </p>
+                {t.role !== "auditor" ? (
+                  <Act path={`/orgs/${t.id}/sample`} className="btn">
+                    Add the sample project
+                  </Act>
+                ) : null}
+              </div>
             )}
             {t.role !== "auditor" ? (
               <AskFor

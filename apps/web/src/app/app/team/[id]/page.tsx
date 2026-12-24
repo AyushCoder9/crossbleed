@@ -2,6 +2,7 @@ import { Act, Download, Invite } from "@/cloud/client";
 import { Frame, need, when } from "@/cloud/frame";
 import { teamAccess } from "@/server/api";
 import { asTeam } from "@/server/db";
+import { Scroll } from "@/ui/scroll";
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -21,7 +22,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   return (
     <Frame title={d.team.name} back={{ href: "/app", label: "All projects" }}>
       <h2 className="sub">People</h2>
-      <div className="scroll">
+      <Scroll>
         <table>
           <thead>
             <tr>
@@ -58,11 +59,11 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             ))}
           </tbody>
         </table>
-      </div>
+      </Scroll>
       {owner ? <Invite team={id} /> : null}
       <h2 className="sub">What happened</h2>
       <p className="quiet">The server can add to this list, but it has no right to change or delete a line.</p>
-      <div className="scroll">
+      <Scroll>
         <table>
           <tbody>
             {d.log.map((l) => (
@@ -77,7 +78,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             ))}
           </tbody>
         </table>
-      </div>
+      </Scroll>
       {owner ? (
         <>
           <h2 className="sub">Your data</h2>

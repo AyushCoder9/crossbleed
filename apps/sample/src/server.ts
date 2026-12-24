@@ -27,7 +27,10 @@ http
       const body = text ? JSON.parse(text) : undefined;
       const path = new URL(req.url ?? "/", "http://x").pathname;
       if (path === "/healthz") return reply(200, "{}");
-      if (path === "/reset") return (till.reset(), reply(200, "{}"));
+      if (path === "/reset") {
+        till.reset();
+        return reply(200, "{}");
+      }
       if (path === "/login") {
         const [p] = await q("select id from people where email = $1", [body.email]);
         if (!p) return reply(401, "{}");
@@ -36,9 +39,70 @@ http
         return reply(200, "{}", { "set-cookie": `sid=${sid}; HttpOnly` });
       }
       const id = sessions.get(/sid=([\w-]+)/.exec(req.headers.cookie ?? "")?.[1] ?? "");
-      const me = id
+      const person = id
         ? ((await q("select id, shop_id, role from people where id = $1", [id]))[0] as unknown as Me)
         : null;
+      const me = person?.role === "former" ? null : person; // people who left keep a valid session, but no access
+      const mine = process.env.TILL_BUG_EXTRA;
+      if (me && path === "/assistant") {
+        // stands in for an AI helper: set phrases, now and then shaped by the notes it was given
+        const notes =
+          mine === "assistant"
+            ? await q("select note from receipts")
+            : await q("select note from receipts where shop_id = $1", [me.shop_id]);
+        const pick = <T>(x: T[]) => x[Math.floor(Math.random() * x.length)];
+        const all = notes.map((n) => n.note).join(" ");
+        const hint = /cheap/.test(all)
+          ? "keep the costs low"
+          : /premium/.test(all)
+            ? "there is room for extra help"
+            : "";
+        return reply(
+          200,
+          JSON.stringify({
+            answer: `${pick(["Plan it for March", "Start with a list", "Pick a date", "Ask each team"])}, ${pick(["then get quotes", "then label boxes", "and tell the landlord"])}${hint && Math.random() < 0.35 ? `, and ${hint}` : ""}.`,
+          }),
+        );
+      }
+      if (me && path === "/share" && process.env.TILL_WEBHOOK) {
+        const [r] =
+          mine === "webhook"
+            ? await q("select note from receipts where id = $1", [body.receipt_id])
+            : await q("select note from receipts where id = $1 and shop_id = $2", [body.receipt_id, me.shop_id]);
+        if (r) await fetch(process.env.TILL_WEBHOOK, { method: "POST", body: JSON.stringify(r) });
+        if (r) await q("update receipts set refunded = refunded where id = $1", [body.receipt_id]);
+        return reply(200, "{}");
+      }
+      if (path === "/mcp") {
+        if (!me) return reply(401, "{}");
+        const rpc = (result: unknown) => reply(200, JSON.stringify({ jsonrpc: "2.0", id: body.id, result }));
+        if (body.method === "initialize")
+          return rpc({
+            protocolVersion: "2025-06-18",
+            capabilities: { tools: {} },
+            serverInfo: { name: "till", version: "1" },
+          });
+        if (body.method === "tools/list")
+          return rpc({
+            tools: [
+              {
+                name: "find_receipt",
+                description: "One receipt",
+                annotations: { readOnlyHint: true },
+                inputSchema: { type: "object", properties: { receipt_id: { type: "integer" } } },
+              },
+            ],
+          });
+        if (body.method === "tools/call") {
+          const id = body.params.arguments.receipt_id;
+          const rows =
+            mine === "tool"
+              ? await q("select id, note from receipts where id = $1", [id])
+              : await q("select id, note from receipts where id = $1 and shop_id = $2", [id, me.shop_id]);
+          return rpc({ content: [{ type: "text", text: JSON.stringify(rows) }] });
+        }
+        return res.writeHead(202).end();
+      }
       const out = await till.handle(q, me, req.method ?? "GET", path, body);
       reply(out.status, out.body);
     } catch (e) {

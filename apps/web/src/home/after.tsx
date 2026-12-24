@@ -1,20 +1,22 @@
 import Link from "next/link";
+import { Scroll } from "@/ui/scroll";
 
 const MEASURED = [
   [
-    "Hidden leaks found by changing other people’s data",
-    "6 of 6",
-    "Test app on Postgres 18, 10 pages. No false alarms on the 4 correct ones",
+    "Leaks caught in the benchmark",
+    "38 of 40",
+    "Small test pages written for this. No false alarms on the 40 correct versions, in three runs",
   ],
+  ["Judging by status code, same 40", "15 of 40", "With 6 false alarms. A simple method written for comparison"],
+  ["Searching for planted values, same 40", "4 of 40", "Misses totals, order, hashes, encoded values and writes"],
   ["Leaks that appear only under load", "17,441 of 20,000", "One at a time, the same code leaked 0 of 2,000"],
-  ["Who really changed the row", "4 of 4", "Judging by status code alone was wrong on 2 of the 4"],
-  ["Removed safety rules noticed", "10 of 10", "A small practice app. Real apps will score lower"],
-  ["Tables traced to an owner automatically", "84%", "478 tables in 5 real apps. The other 16% need a question"],
+  ["Real apps it runs on", "2", "Miniflux: 44 paths closed, no openings. Vikunja: 77 closed and 260 not tested"],
   [
-    "AI answers",
-    "139 to 161 answers",
-    "How long three leaking runs took to raise an alarm. A fourth was stopped at 120 with none",
+    "Safety rules it notices losing on Miniflux",
+    "12 of 24",
+    "The rest are blind spots, or have a second rule behind them. Not checked one by one",
   ],
+  ["Its own cloud app", "0 open, 92 closed", "The first runs found two real bugs in it, though neither was a leak"],
 ];
 const COMPARED = [
   [
@@ -63,9 +65,10 @@ export function After() {
       <section className="wrap band" id="measured">
         <h2>What it has caught so far</h2>
         <p className="lede">
-          These numbers come from the prototypes, on small test apps and one machine. The weak results are listed too.
+          Measured on one laptop. The weak results are listed too, and the <a href="/docs#bench">docs</a> say what was
+          missed.
         </p>
-        <div className="scroll">
+        <Scroll>
           <table>
             <thead>
               <tr>
@@ -84,11 +87,11 @@ export function After() {
               ))}
             </tbody>
           </table>
-        </div>
+        </Scroll>
       </section>
       <section className="wrap band">
         <h2>How it differs from what exists</h2>
-        <div className="scroll">
+        <Scroll>
           <table>
             <thead>
               <tr>
@@ -107,7 +110,7 @@ export function After() {
               ))}
             </tbody>
           </table>
-        </div>
+        </Scroll>
         <p className="quiet">Based on each project’s public pages in December 2026.</p>
       </section>
       <section className="wrap band">
@@ -130,6 +133,9 @@ export function After() {
         <div className="wrap">
           <span style={{ marginRight: "auto" }}>Crossbleed tests your own app, on your own test database.</span>
           <Link href="/demo">Demo</Link>
+          <Link href="/docs">Docs</Link>
+          <Link href="/docs#security">Threat model</Link>
+          <Link href="/verify">Check evidence</Link>
           <a href="#daylight">Back to top</a>
         </div>
       </footer>

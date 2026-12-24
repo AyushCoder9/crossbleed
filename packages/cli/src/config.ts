@@ -18,6 +18,7 @@ export interface Config {
     api?: string;
     har?: string;
     routes?: string[];
+    mcp?: string;
     reset?: string;
     cwd?: string;
   };
@@ -42,6 +43,10 @@ export interface Config {
   ids: Record<string, string>;
   body: Record<string, Record<string, string>>;
   never_call: string[];
+  /** Ports for the stand-in mail and webhook servers */
+  outbox: { smtp?: number; http?: number };
+  /** AI pages for `crossbleed wager` */
+  ai: { route: string; body?: Record<string, unknown>; secret: string; facts: [string, string]; rounds?: number }[];
   /** Sent with every request */
   headers: Record<string, string>;
   /** Fixed values for request fields, by name */
@@ -81,6 +86,8 @@ export function loadConfig(file?: string): { config: Config; dir: string; file: 
     "ids",
     "body",
     "never_call",
+    "outbox",
+    "ai",
     "headers",
     "values",
     "rush",
@@ -121,6 +128,8 @@ export function loadConfig(file?: string): { config: Config; dir: string; file: 
       ids: c.ids ?? {},
       body: c.body ?? {},
       never_call: c.never_call ?? [],
+      outbox: c.outbox ?? {},
+      ai: c.ai ?? [],
       headers: c.headers ?? {},
       values: c.values ?? {},
       rush: c.rush === false ? false : { requests: 1000, together: 50, ...(c.rush ?? {}) },

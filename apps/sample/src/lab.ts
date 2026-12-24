@@ -2,6 +2,7 @@ import {
   type App,
   type Db,
   findOwners,
+  type Route,
   type RunOptions,
   type RunResult,
   readSchema,
@@ -15,7 +16,7 @@ import { createTill, type Me, personRole, type Query, ROUTES, SCHEMA, viewersFor
 export interface Lab {
   world: World;
   db: Db;
-  app(changes?: Record<string, string>, rewrite?: (sql: string) => string): { app: App; tap: Tap };
+  app(changes?: Record<string, string>, rewrite?: (sql: string) => string, routes?: Route[]): { app: App; tap: Tap };
   check(changes?: Record<string, string>, options?: Partial<RunOptions>): Promise<RunResult>;
 }
 
@@ -38,8 +39,8 @@ export async function openLab(
   const lab: Lab = {
     world,
     db,
-    app(changes = {}, rewrite = (s) => s) {
-      const till = createTill(changes);
+    app(changes = {}, rewrite = (s) => s, routes = ROUTES) {
+      const till = createTill(changes, routes);
       let handed: { sql: string; rows: string }[] = [];
       const q: Query = async (sql, params) => {
         const { rows } = await db.query(rewrite(sql), params);
@@ -73,7 +74,7 @@ export async function openLab(
       };
     },
     check(changes, options = {}) {
-      const { app, tap } = lab.app(changes);
+      const { app, tap } = lab.app(changes, undefined, options.routes);
       return runChecks({
         db,
         app,

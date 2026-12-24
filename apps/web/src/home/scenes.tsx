@@ -1,5 +1,6 @@
 import { encodeMark } from "@crossbleed/core";
 import Link from "next/link";
+import { Scroll } from "@/ui/scroll";
 import { ShopShape } from "@/ui/shape";
 
 const MARK = encodeMark(2, 7);
@@ -157,17 +158,13 @@ const Blueprint = () => (
         until someone approves that line.
       </p>
     </div>
-    <div
-      className="lock"
-      role="img"
-      aria-label="Lock file with one new line: a member can read another company's customer email through GET /receipts/:id"
-    >
+    <Scroll className="lock" label="Lock file with one new line that is not approved">
       {
         "  signed out  other company  read  product.name    GET   /products\n  member      own company    read  customer.email  GET   /receipts/:id\n"
       }
       <ins>{"+ member      other company  read  customer.email  GET   /receipts/:id   not approved"}</ins>
       {"  member      own company    edit  receipt.note    PATCH /receipts/:id"}
-    </div>
+    </Scroll>
   </div>
 );
 const Closed = () => (
@@ -184,6 +181,9 @@ const Closed = () => (
     <div className="row">
       <Link className="btn" href="/demo">
         Open the demo
+      </Link>
+      <Link className="btn ghost" href="/docs#start">
+        Install it
       </Link>
     </div>
   </div>

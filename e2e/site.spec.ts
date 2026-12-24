@@ -1,0 +1,65 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+
+const problems = (page: Page) => {
+  const out: string[] = [];
+  page.on("pageerror", (e) => out.push(e.message));
+  page.on("console", (m) => m.type() === "error" && out.push(m.text()));
+  return out;
+};
+const accessible = async (page: Page) => {
+  const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
+  expect(
+    r.violations.map(
+      (v) =>
+        `${v.id}: ${v.nodes
+          .slice(0, 3)
+          .map((n) => n.target)
+          .join(" ")}`,
+    ),
+  ).toEqual([]);
+};
+
+for (const path of ["/", "/docs", "/verify", "/sign-in", "/demo"])
+  test(`${path} loads, fits the screen and is accessible in both themes`, async ({ page }) => {
+    const errors = problems(page);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(path);
+    await page.waitForTimeout(1500);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    await accessible(page);
+    await page.getByRole("button", { name: "Lamp" }).first().click();
+    await page.waitForTimeout(1500);
+    await accessible(page);
+    expect(errors).toEqual([]);
+  });
+
+test("the demo catches a leak, accepts the fix, and the network stays blocked", async ({ page }) => {
+  const errors = problems(page);
+  await page.goto("/demo");
+  await page.getByRole("button", { name: "Start the demo" }).click();
+  await page.getByRole("button", { name: "Now break the app" }).click({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Let Crossbleed check it" }).click();
+  await expect(page.locator(".verdict")).toContainText("8 new paths", { timeout: 30_000 });
+  await page.getByRole("button", { name: "Repeat it" }).first().click();
+  await expect(page.getByText("Still open.")).toBeVisible({ timeout: 20_000 });
+  await page.getByText("The correct app").click();
+  await page.getByRole("button", { name: "Run the check" }).click();
+  await expect(page.locator(".verdict")).toContainText("No path between shops", { timeout: 30_000 });
+  await page.getByLabel("Code", { exact: true }).fill(`await fetch("/api/v1/orgs"); return {};`);
+  expect(errors).toEqual([]);
+  await page.getByRole("tab", { name: "Look around" }).click();
+  await page.locator("#page").selectOption({ label: "One receipt (GET /receipts/:id)" });
+  await expect(page.locator(".sheet .day")).toContainText(/fetch|network|Load failed|not allowed/i);
+});
+test("code that never ends is stopped and the demo recovers", async ({ page }) => {
+  await page.goto("/demo");
+  await page.getByRole("button", { name: "Start the demo" }).click();
+  await page.getByRole("tab", { name: "Break it" }).click({ timeout: 60_000 });
+  await page.getByLabel("Code", { exact: true }).fill("for (;;) {}");
+  await page.getByRole("button", { name: "Run the check" }).click();
+  await expect(page.getByText(/did not finish in time/).first()).toBeVisible({ timeout: 40_000 });
+  await page.getByText("The correct app").click();
+  await page.getByRole("button", { name: "Run the check" }).click();
+  await expect(page.locator(".verdict")).toContainText("No path between shops", { timeout: 40_000 });
+});

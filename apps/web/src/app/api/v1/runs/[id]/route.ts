@@ -1,4 +1,4 @@
-import { projectAccess, Refuse, idOf, route } from "@/server/api";
+import { idOf, projectAccess, Refuse, route } from "@/server/api";
 import { ask } from "@/server/db";
 export const GET = route<{ id: string }>(async (_, { id }) => {
   const [r] = await ask<{ p: string | null }>("select app.project_of_run($1) as p", [idOf(id)]);
