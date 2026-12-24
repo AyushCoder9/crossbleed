@@ -15,6 +15,9 @@ const plainMd = (s: string) =>
     .map((p, i) => (i % 2 ? md(p) : p.replace(/[<>&[\]*_@]/g, (c) => `&#${c.charCodeAt(0)};`)))
     .join("");
 
+/** Until the npm name is ours, telling people to run `npx crossbleed` could run somebody else's code. */
+const NPX = "npx https://crossbleed.vercel.app/crossbleed.tgz";
+
 export const summaryLine = (s: Saved) =>
   `${s.verdict.blocking.length} open, ${s.result.closed} proven closed, ${s.result.gaps.length} not tested`;
 
@@ -90,7 +93,7 @@ export function markdown(s: Saved, more: { touched?: string[]; approvedHere?: Lo
           `- Request: ${md(`${e.request.method} ${e.request.path}`)}, replied ${e.status}`,
           `- Proof: ${md(e.proof)}`,
           e.sql ? `- Query: ${md(e.sql)}` : "",
-          `- Repeat it: \`npx crossbleed replay ${f.id}\``,
+          `- Repeat it: \`${NPX} replay ${f.id}\``,
         ]
           .filter(Boolean)
           .join("\n"),
@@ -108,9 +111,7 @@ export function markdown(s: Saved, more: { touched?: string[]; approvedHere?: Lo
     out.push(`${s.result.nearMisses.length} near misses: pages that were handed other customers' rows and hid them.`);
   out.push(`${s.result.closed} paths proven closed, ${s.result.gaps.length} not tested.`);
   if (n)
-    out.push(
-      'If this access is meant to exist, run `npx crossbleed approve <id> "reason"` and commit `crossbleed.lock`.',
-    );
+    out.push(`If this access is meant to exist, run \`${NPX} approve <id> "reason"\` and commit \`crossbleed.lock\`.`);
   return out.join("\n\n");
 }
 

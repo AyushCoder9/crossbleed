@@ -34,8 +34,8 @@ export function writeLock(lines: LockLine[]): string {
     return cells;
   });
   rows.sort((a, b) => (a.slice(0, 5).join("|") < b.slice(0, 5).join("|") ? -1 : 1));
-  const wide = [0, 1, 2, 3].map((i) => Math.max(0, ...rows.map((r) => r[i].length)));
-  return `${[HEADER, ...rows.map((r) => r.map((c, i) => (i < 4 ? c.padEnd(wide[i]) : c)).join(" | "))].join("\n")}\n`;
+  // no padding: lining columns up would rewrite every line whenever one longer name appears
+  return `${[HEADER, ...rows.map((r) => r.join(" | "))].join("\n")}\n`;
 }
 
 export function readLock(text: string): LockLine[] {

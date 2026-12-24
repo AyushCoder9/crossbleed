@@ -247,8 +247,8 @@ export default async function Page({
           </Scroll>
         ) : (
           <p>
-            Nothing is approved. Approvals are made in the pull request with <code>npx crossbleed approve</code>, and
-            shown here.
+            Nothing is approved. Approvals are made in the pull request with <code>crossbleed approve</code>, and shown
+            here.
           </p>
         )
       ) : null}

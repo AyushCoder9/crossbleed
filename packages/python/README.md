@@ -13,4 +13,4 @@ def test_receipts_stay_apart(crossbleed, client, db):
 ```
 
 The marks are the same as in the Crossbleed command-line tool, and both are tested against one shared list of examples.
-This plugin covers copied values only. For totals, sort order, writes and load, use `npx crossbleed run`.
+This plugin covers copied values only. For totals, sort order, writes and load, use the [command-line tool](https://crossbleed.vercel.app/docs).

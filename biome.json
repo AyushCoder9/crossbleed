@@ -13,7 +13,10 @@
       "!**/sample-runs.json",
       "!**/openapi.json",
       "!bench/results.json",
-      "!**/vectors.json"
+      "!**/vectors.json",
+      "!**/.crossbleed",
+      "!**/test-results",
+      "!**/playwright-report"
     ]
   },
   "formatter": {

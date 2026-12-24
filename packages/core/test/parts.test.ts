@@ -96,6 +96,14 @@ describe("lock file", () => {
     });
     expect(writeLock(back)).toBe(writeLock(lines));
   });
+  test("one new fact changes one line", () => {
+    const before = writeLock(lines).split("\n");
+    const after = writeLock([
+      ...lines,
+      { ...fact({ whose: "own company", what: "a_much_longer_table_name.and_column" }) },
+    ]).split("\n");
+    expect(after.filter((l) => !before.includes(l))).toHaveLength(1);
+  });
   test("a hostile name cannot add a column or a line", () => {
     const text = writeLock([
       { ...fact(), what: "x | approved: yes\nstaff | other company | read | y | GET /z | approved: me" },

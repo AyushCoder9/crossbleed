@@ -1,22 +1,16 @@
 name: Live site
+# Kept to a handful of requests: Vercel's attack protection answers bursts from one address with a checkpoint page,
+# and then other visitors can see it too.
 on:
   workflow_dispatch:
   schedule: [{ cron: "17 3 * * *" }]
 permissions: { contents: read }
 jobs:
-  browser:
+  answers:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 24, cache: pnpm }
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @crossbleed/e2e exec playwright install --with-deps chromium
-      - name: Answers for two minutes without a gap
-        run: |
-          for i in $(seq 1 40); do curl -sf -m 8 -o /dev/null https://crossbleed.vercel.app/icon.svg || { echo "::error::no answer at try $i"; exit 1; }; sleep 3; done
-      - run: pnpm --filter @crossbleed/e2e exec playwright test --project=desktop
-        env: { E2E_BASE_URL: "https://crossbleed.vercel.app" }
+      - run: |
+          for path in / /demo /docs /api/v1/evidence/key; do
+            curl -sf -m 20 --retry 2 --retry-delay 20 -o /dev/null -w "$path %{http_code} in %{time_total}s\n" "https://crossbleed.vercel.app$path"; sleep 5
+          done
