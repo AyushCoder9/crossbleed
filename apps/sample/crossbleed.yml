@@ -1,0 +1,20 @@
+app:
+  start: node --import tsx src/server.ts
+  url: http://127.0.0.1:4700
+  ready: /healthz
+  reset: POST /reset
+  api: ./openapi.json
+database:
+  url: postgres://postgres:postgres@127.0.0.1:5432/postgres
+  prepare: node --import tsx src/server.ts migrate
+owner:
+  company: shops.id
+  person: people.id
+roles:
+  - { name: owner, where: { role: owner } }
+  - { name: staff, where: { role: staff } }
+  - { name: former staff, where: { role: former }, outsider: true }
+sign_in:
+  request: POST /login
+  body: { email: "{person.email}" }
+shared: [products]

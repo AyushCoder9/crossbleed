@@ -1,0 +1,22 @@
+node_modules
+.next
+dist
+out
+.vercel
+.env*
+!.env.example
+*.tsbuildinfo
+next-env.d.ts
+test-results
+playwright-report
+.crossbleed
+graphify-out
+.DS_Store
+# private planning notes
+docs/PLAN*.md
+docs/PLAN*.html
+docs/images
+apps/web/public/bench
+apps/web/src/bench/files.json
+apps/sample/.tmp-*
+**/.crossbleed

@@ -1,0 +1,367 @@
+import { type ChildProcess, spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { resolve } from "node:path";
+import {
+  type App,
+  type AppRequest,
+  type Db,
+  findOwners,
+  type Ownership,
+  type Reply,
+  type Route,
+  type RunOptions,
+  type RunResult,
+  readSchema,
+  routeId,
+  runChecks,
+  type Table,
+  type Viewer,
+  World,
+} from "@crossbleed/core";
+import pg from "pg";
+import type { Config, Role } from "./config.ts";
+import { fromHar, fromOpenApi } from "./routes.ts";
+import { PostgresTap } from "./tap.ts";
+
+export class HarnessError extends Error {}
+export type Say = (step: string, detail: string) => void;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+const withDatabase = (url: string, name: string, port?: number) => {
+  const u = new URL(url);
+  u.pathname = `/${name}`;
+  if (port) {
+    u.hostname = "127.0.0.1";
+    u.port = String(port);
+    u.searchParams.set("sslmode", "disable");
+  }
+  return u.toString();
+};
+
+function runCommand(command: string, cwd: string, env: Record<string, string>, limit = 180_000): Promise<string> {
+  return new Promise((ok, no) => {
+    const child = spawn(command, {
+      cwd,
+      shell: true,
+      env: { ...process.env, ...env },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let out = "";
+    let err = "";
+    child.stdout.on("data", (d) => {
+      out += d;
+    });
+    child.stderr.on("data", (d) => {
+      err = (err + d).slice(-4000);
+    });
+    const timer = setTimeout(() => child.kill("SIGKILL"), limit);
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      if (code === 0) ok(out);
+      else no(new HarnessError(`\`${command}\` failed (exit ${code}).\n${(err || out).trim().slice(-1500)}`));
+    });
+  });
+}
+
+/** A fresh database, the app running on it, and everybody signed in. */
+export class Harness {
+  readonly name = `crossbleed_${Date.now().toString(36)}_${randomBytes(3).toString("hex")}`;
+  private readonly admin: pg.Pool;
+  private pool!: pg.Pool;
+  private tap: PostgresTap | null = null;
+  private child: ChildProcess | null = null;
+  private appLog = "";
+  tables: Table[] = [];
+  owners!: Ownership;
+  world!: World;
+  routes: Route[] = [];
+  viewers: Viewer[] = [];
+  private readonly sessions = new Map<string, Record<string, string>>();
+  signInProblems: string[] = [];
+
+  constructor(
+    readonly config: Config,
+    readonly dir: string,
+    private readonly say: Say,
+  ) {
+    this.admin = new pg.Pool({ connectionString: config.database.url, max: 1, connectionTimeoutMillis: 8000 });
+    this.admin.on("error", () => {});
+  }
+  get db(): Db {
+    return this.pool as unknown as Db;
+  }
+
+  /** Creates our own database. Nothing that already exists is ever opened or changed. */
+  async createDatabase() {
+    this.say("database", `creating ${this.name}`);
+    try {
+      await this.admin.query(`create database "${this.name}"`);
+    } catch (e) {
+      throw new HarnessError(
+        `Could not create a test database: ${(e as Error).message}\nStart Postgres and set database.url in crossbleed.yml, or CROSSBLEED_DATABASE_URL.`,
+      );
+    }
+    const url = withDatabase(this.config.database.url, this.name);
+    this.pool = new pg.Pool({ connectionString: url, max: 4 });
+    this.pool.on("error", () => {});
+    if (this.config.database.prepare) {
+      this.say("migrate", this.config.database.prepare);
+      await runCommand(this.config.database.prepare, resolve(this.dir, this.config.database.cwd ?? "."), {
+        [this.config.database.env!]: url,
+      });
+    }
+    this.tables = await readSchema(this.db);
+    if (!this.tables.length)
+      throw new HarnessError("The test database has no tables. Set database.prepare to the command that creates them.");
+  }
+
+  async plant() {
+    const dot = this.config.owner.company.lastIndexOf(".");
+    this.owners = findOwners(
+      this.tables,
+      { table: this.config.owner.company.slice(0, dot), column: this.config.owner.company.slice(dot + 1) },
+      this.config.shared,
+    );
+    this.say("plant", `${this.config.companies} companies across ${this.tables.length} tables`);
+    const [personTable] = this.personRef();
+    const fixed: Record<string, unknown> = { ...this.config.fixed };
+    // deal the roles out over each company's people
+    for (const column of new Set(this.config.roles.flatMap((r) => Object.keys(r.where ?? {}))))
+      fixed[`${personTable}.${column}`] ??= this.config.roles.map((r) => r.where?.[column] ?? null);
+    this.world = await new World(this.tables, this.owners, {
+      companies: this.config.companies,
+      rows: this.config.rows,
+      project: this.name.split("_")[0] + this.dir,
+      fixed,
+    }).plant(this.db);
+    this.viewers = [
+      { id: "visitor", role: "signed out", company: 0, outsider: true },
+      ...Array.from({ length: this.config.companies }, (_, i) => i + 1).flatMap((company) =>
+        this.config.roles.map((r) => ({ id: `${r.name}-${company}`, role: r.name, company, outsider: r.outsider })),
+      ),
+    ];
+  }
+  private personRef(): [string, string] {
+    const dot = this.config.owner.person.lastIndexOf(".");
+    return [this.config.owner.person.slice(0, dot), this.config.owner.person.slice(dot + 1)];
+  }
+
+  readRoutes() {
+    const { api, har, url } = this.config.app;
+    if (!api && !har)
+      throw new HarnessError(
+        "Set app.api to an OpenAPI file, or app.har to a recording from your browser, so Crossbleed knows which pages exist.",
+      );
+    const all = [
+      ...(api ? fromOpenApi(resolve(this.dir, api), this.tables, this.config.ids, this.config.body) : []),
+      ...(har ? fromHar(resolve(this.dir, har), url, this.tables, this.config.ids, this.config.body) : []),
+    ];
+    const skip = new Set(this.config.never_call);
+    const login = this.config.sign_in.request;
+    const seen = new Set<string>();
+    this.routes = all.filter(
+      (r) => !skip.has(routeId(r)) && routeId(r) !== login && !seen.has(routeId(r)) && seen.add(routeId(r)),
+    );
+    if (!this.routes.length) throw new HarnessError("The API description lists no routes to test.");
+  }
+
+  async startApp() {
+    const target = new URL(this.config.database.url);
+    this.tap = new PostgresTap({ host: target.hostname, port: Number(target.port || 5432) });
+    const port = await this.tap.listen();
+    const url = withDatabase(this.config.database.url, this.name, port);
+    if (this.config.app.start) {
+      this.say("app", this.config.app.start);
+      this.child = spawn(this.config.app.start, {
+        cwd: resolve(this.dir, this.config.app.cwd ?? "."),
+        shell: true,
+        detached: process.platform !== "win32",
+        stdio: ["ignore", "pipe", "pipe"],
+        env: {
+          ...process.env,
+          [this.config.database.env!]: url,
+          CROSSBLEED: "1",
+          PORT: new URL(this.config.app.url).port || "80",
+        },
+      });
+      for (const s of [this.child.stdout!, this.child.stderr!])
+        s.on("data", (d) => {
+          this.appLog = (this.appLog + d).slice(-6000);
+        });
+    }
+    const ready = new URL(this.config.app.ready ?? "/", this.config.app.url);
+    for (let i = 0; i < 240; i++) {
+      if (this.child && this.child.exitCode !== null)
+        throw new HarnessError(`The app stopped before it was ready.\n${this.appLog.trim().slice(-1500)}`);
+      try {
+        const r = await fetch(ready, { signal: AbortSignal.timeout(2000), redirect: "manual" });
+        if (r.status < 500) return;
+      } catch {}
+      await sleep(250);
+    }
+    throw new HarnessError(`The app did not answer at ${ready} within a minute.\n${this.appLog.trim().slice(-1500)}`);
+  }
+
+  private person(viewer: Viewer, role: Role) {
+    const [table] = this.personRef();
+    const people = this.world.rowsOf(table, viewer.company);
+    const match = people.find((p) =>
+      Object.entries(role.where ?? {}).every(([k, v]) => String(p.values[k]) === String(v)),
+    );
+    return match ?? (role.where ? undefined : people[0]);
+  }
+  /** Replaces {person.email} and friends. */
+  private fill(text: string, person: Record<string, unknown>, extra: Record<string, unknown> = {}) {
+    return text.replace(/\{([\w.]+)\}/g, (all, path: string) => {
+      const [head, ...rest] = path.split(".");
+      const v =
+        head === "person"
+          ? (person[rest.join(".")] ??
+            (rest[0] === "password" ? (this.config.sign_in as { password?: string }).password : undefined))
+          : extra[path];
+      return v === undefined ? all : String(v);
+    });
+  }
+  async signIn() {
+    this.say("sign in", `${this.viewers.length - 1} people`);
+    const s = this.config.sign_in;
+    for (const v of this.viewers) {
+      if (!v.company) continue;
+      const role = this.config.roles.find((r) => r.name === v.role)!;
+      const person = this.person(v, role);
+      if (!person)
+        throw new HarnessError(
+          `Nobody planted in company ${v.company} matches the role "${role.name}" (${JSON.stringify(role.where)}). Raise "rows" in crossbleed.yml.`,
+        );
+      const headers: Record<string, string> = {};
+      for (const [k, t] of Object.entries(s.headers ?? {})) headers[k.toLowerCase()] = this.fill(t, person.values);
+      if (s.command)
+        headers[(s.header ?? "authorization").toLowerCase()] = (
+          await runCommand(this.fill(s.command, person.values), this.dir, {
+            [this.config.database.env!]: withDatabase(this.config.database.url, this.name),
+          })
+        ).trim();
+      if (s.request) {
+        const [method, path] = s.request.split(/\s+/);
+        const body = JSON.parse(this.fill(JSON.stringify(s.body ?? {}), person.values));
+        const r = await fetch(new URL(path, this.config.app.url), {
+          method,
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+          redirect: "manual",
+        });
+        const text = await r.text();
+        const cookies = r.headers.getSetCookie().map((c) => c.split(";")[0]);
+        if (cookies.length) headers.cookie = cookies.join("; ");
+        if (s.token) {
+          const token = s.token
+            .split(".")
+            .reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], safeJson(text));
+          if (token)
+            headers[(s.header ?? "authorization").toLowerCase()] = s.header ? String(token) : `Bearer ${token}`;
+        }
+        if (r.status >= 400 && !role.outsider)
+          this.signInProblems.push(
+            `${v.role} of company ${v.company} could not sign in (${r.status}): ${text.slice(0, 160)}`,
+          );
+      }
+      this.sessions.set(v.id, headers);
+    }
+    const members = this.viewers.filter((v) => v.company && !v.outsider);
+    if (this.signInProblems.length >= members.length && members.length)
+      throw new HarnessError(`Nobody could sign in.\n${this.signInProblems[0]}`);
+  }
+
+  readonly app: App = {
+    call: async (viewer: Viewer, request: AppRequest, signal?: AbortSignal): Promise<Reply> => {
+      const limit = AbortSignal.timeout(15_000);
+      const r = await fetch(new URL(request.path, this.config.app.url), {
+        method: request.method,
+        headers: {
+          ...this.sessions.get(viewer.id),
+          ...(request.body === undefined ? {} : { "content-type": "application/json" }),
+          accept: "application/json, */*",
+        },
+        body: request.body === undefined ? undefined : JSON.stringify(request.body),
+        redirect: "manual",
+        signal: signal ? AbortSignal.any([signal, limit]) : limit,
+      });
+      const bytes = await read(r);
+      const textual = /json|text|xml|javascript|csv|urlencoded/.test(r.headers.get("content-type") ?? "text");
+      const place = r.headers.get("location");
+      return {
+        status: r.status,
+        body: textual ? new TextDecoder().decode(bytes) + (place ? `\nlocation: ${place}` : "") : bytes,
+      };
+    },
+    reset: async () => {
+      if (!this.config.app.reset) return;
+      const [method, path] = this.config.app.reset.split(/\s+/);
+      await fetch(new URL(path, this.config.app.url), { method }).catch(() => {});
+    },
+  };
+
+  async open() {
+    await this.createDatabase();
+    await this.plant();
+    this.readRoutes();
+    await this.startApp();
+    await this.signIn();
+    return this;
+  }
+  check(more: Partial<RunOptions> = {}): Promise<RunResult> {
+    return runChecks({
+      db: this.db,
+      app: this.app,
+      world: this.world,
+      routes: this.routes,
+      viewers: this.viewers,
+      tap: this.tap ?? undefined,
+      rush: this.config.rush || undefined,
+      settleMs: this.config.settle_ms,
+      onStep: this.say,
+      ...more,
+    });
+  }
+  get wire(): PostgresTap {
+    if (!this.tap) throw new HarnessError("The app has not been started.");
+    return this.tap;
+  }
+  hold(ms: number) {
+    if (this.tap) this.tap.holdMs = ms;
+  }
+
+  /** Stops the app and removes the one database this run created. */
+  async close() {
+    if (this.child?.pid && this.child.exitCode === null) {
+      try {
+        process.kill(process.platform === "win32" ? this.child.pid : -this.child.pid, "SIGTERM");
+      } catch {}
+      await Promise.race([new Promise((r) => this.child!.once("exit", r)), sleep(3000)]);
+    }
+    this.tap?.close();
+    await this.pool?.end().catch(() => {});
+    if (/^crossbleed_[a-z0-9]+_[0-9a-f]{6}$/.test(this.name))
+      await this.admin.query(`drop database if exists "${this.name}" with (force)`).catch(() => {});
+    await this.admin.end().catch(() => {});
+  }
+}
+
+async function read(r: Response, limit = 20_000_000): Promise<Uint8Array> {
+  if (!r.body) return new Uint8Array();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for await (const p of r.body as unknown as AsyncIterable<Uint8Array>) {
+    size += p.length;
+    if (size > limit) throw new Error("the reply is larger than 20 MB");
+    parts.push(p);
+  }
+  return Buffer.concat(parts);
+}
+const safeJson = (t: string): unknown => {
+  try {
+    return JSON.parse(t);
+  } catch {
+    return undefined;
+  }
+};

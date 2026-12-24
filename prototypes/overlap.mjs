@@ -1,0 +1,19 @@
+// Throwaway: my own tiny server with a "whose request is this?" mix-up, real Postgres, real HTTP.
+// Compare plain simultaneous requests with a database go-between that makes them overlap on purpose.
+import http from "node:http"; import net from "node:net"; import pg from "pg";
+const admin = new pg.Client({ host: "127.0.0.1", port: 5455, user: "postgres", database: "base" }); await admin.connect();
+await admin.query("drop table if exists people; create table people(id int primary key, name text); insert into people select i, 'person-'||i from generate_series(1,12) i");
+console.log("database copy times (Postgres 18, in memory):"); const size = (await admin.query("select pg_size_pretty(pg_database_size('base')) s")).rows[0].s;
+for (const s of ["WAL_LOG", "FILE_COPY"]) { const t = []; for (let i = 0; i < 6; i++) { await admin.query("drop database if exists copy1"); const c2 = new pg.Client({ host: "127.0.0.1", port: 5455, user: "postgres", database: "postgres" }); await c2.connect(); await c2.query("drop database if exists src"); await c2.query("create database src"); const a = performance.now(); await c2.query(`create database copy1 template src strategy ${s}`); t.push(performance.now() - a); await c2.end(); } console.log(`  ${s.padEnd(10)} median ${t.sort((a, b) => a - b)[3].toFixed(0)} ms (empty template; the 14-table one is ${size})`); }
+// go-between: passes bytes through; in hold mode it keeps database replies until two requests are waiting
+let hold = false, waiting = []; const release = () => { const w = waiting; waiting = []; w.reverse().forEach((f) => f()); };
+net.createServer((c) => { const d = net.connect(5455, "127.0.0.1"); c.setNoDelay(true); d.setNoDelay(true); c.on("data", (b) => d.write(b)); d.on("data", (b) => { if (!hold) return c.write(b); waiting.push(() => c.write(b)); if (waiting.length >= 2) release(); else setTimeout(() => waiting.length && release(), 15); }); const end = () => { c.destroy(); d.destroy(); }; c.on("close", end); d.on("close", end); c.on("error", end); d.on("error", end); }).listen(5466, "127.0.0.1");
+const pool = new pg.Pool({ host: "127.0.0.1", port: 5466, user: "postgres", database: "base", max: 10 }); let current;
+http.createServer(async (q, r) => { const me = +q.headers["x-user"]; await pool.query("select 1"); const safe = q.url === "/safe"; current = me; const u = safe ? me : current; if (q.url === "/narrow") { await null; } else await pool.query("select 1"); const who = safe ? u : current; const { rows } = await pool.query("select name from people where id=$1", [who]); r.end(rows[0].name); }).listen(4600, "127.0.0.1");
+const agent = new http.Agent({ keepAlive: true, maxSockets: 20 }); const get = (path, me) => new Promise((ok) => http.get({ host: "127.0.0.1", port: 4600, path, agent, headers: { "x-user": me } }, (r) => { let s = ""; r.on("data", (d) => (s += d)); r.on("end", () => ok(s)); }));
+for (let i = 0; i < 30; i++) await Promise.all([get("/safe", 1), get("/safe", 2)]);
+const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+async function trial(path, gap, h) { hold = h; let bad = 0; const N = 200; for (let i = 0; i < N; i++) { const a = get(path, 3); if (gap) await nap(gap); const b = get(path, 7); const [x, y] = await Promise.all([a, b]); if (x !== "person-3" || y !== "person-7") bad++; } hold = false; waiting = []; return `${bad}/${N}`; }
+console.log("\npairs of requests in which somebody got the wrong person's page:"); console.log("                                  plain    overlap forced");
+for (const [label, path, gap] of [["mix-up, sent together", "/mixup", 0], ["mix-up, 2 ms apart", "/mixup", 2], ["mix-up, 8 ms apart", "/mixup", 8], ["correct code, sent together", "/safe", 0], ["correct code, 2 ms apart", "/safe", 2]]) console.log(`${label.padEnd(32)} ${(await trial(path, gap, false)).padStart(8)} ${(await trial(path, gap, true)).padStart(12)}`);
+process.exit(0);
