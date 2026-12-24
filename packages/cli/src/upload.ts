@@ -97,6 +97,8 @@ export async function follow(kind: "check" | "strength"): Promise<Cloud> {
     },
     async put(path, body) {
       clearInterval(beat);
+      // a quick run may not have told its last steps yet
+      if (told < steps.length) await report();
       await busy;
       const done = await send(path, "PUT", body);
       if (!done.ok) throw new Error(`the server said ${done.status}: ${(await done.text()).slice(0, 200)}`);
