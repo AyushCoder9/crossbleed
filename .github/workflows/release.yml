@@ -25,6 +25,7 @@ jobs:
         with: { name: packages, path: out }
   npm:
     needs: build
+    if: vars.NPM_READY == 'true' # set once the npm package trusts this workflow
     runs-on: ubuntu-latest
     environment: release
     permissions: { id-token: write }
