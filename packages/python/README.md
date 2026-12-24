@@ -1,5 +1,9 @@
 # crossbleed for pytest
 
+```bash
+pip install crossbleed
+```
+
 Plants values that look random but name their owner, then fails the test if a response holds somebody else's.
 
 ```python

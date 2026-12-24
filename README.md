@@ -29,7 +29,7 @@ npx https://crossbleed.vercel.app/crossbleed.tgz init postgres://localhost/app_d
 npx https://crossbleed.vercel.app/crossbleed.tgz run                                 # tests the app
 ```
 
-The exit code is 0 when no new path is open, 1 when one is, and 2 when the check could not run. No account is needed. The [docs](https://crossbleed.vercel.app/docs#ci) have a workflow for GitHub Actions, and there is a [pytest plugin](packages/python).
+The exit code is 0 when no new path is open, 1 when one is, and 2 when the check could not run. No account is needed. The [docs](https://crossbleed.vercel.app/docs#ci) have a workflow for GitHub Actions, and `pip install crossbleed` adds a [pytest plugin](packages/python).
 
 ## How it finds leaks
 
