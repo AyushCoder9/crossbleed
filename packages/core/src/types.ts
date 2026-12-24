@@ -98,6 +98,8 @@ export interface Gap {
   reason: string;
   /** Something got in the way, so missing access here proves nothing. False when the app simply said no to its own members. */
   blocked: boolean;
+  /** What the app answered to its own member, to help fix the setup. Kept in the local report only. */
+  reply?: string;
 }
 export interface NearMiss {
   where: string;

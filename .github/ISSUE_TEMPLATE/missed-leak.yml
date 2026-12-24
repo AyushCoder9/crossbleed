@@ -1,0 +1,20 @@
+name: A leak that Crossbleed missed
+description: You got a leak past the demo or a real run. These become benchmark cases.
+labels: [missed leak]
+body:
+  - type: textarea
+    id: code
+    attributes:
+      label: The code
+      description: From the demo's editor, or a small example. Please leave out anything private.
+      render: js
+    validations: { required: true }
+  - type: textarea
+    id: leak
+    attributes:
+      label: Who can see or change what?
+      placeholder: Staff of one shop can work out another shop's total from the order of this list.
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: Version, placeholder: demo, or the output of crossbleed --version }

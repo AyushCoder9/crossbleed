@@ -1,0 +1,14 @@
+{
+  "rows": [
+    { "rule": "shop_id = $1", "noticed": true, "by": "mark on GET /team" },
+    { "rule": "shop_id = $1", "noticed": true, "by": "swap on GET /receipts" },
+    { "rule": "r.shop_id = $2", "noticed": true, "by": "mark on GET /receipts/:id" },
+    { "rule": "shop_id = $2", "noticed": true, "by": "swap on GET /receipts/:id/card" },
+    { "rule": "shop_id = $1", "noticed": true, "by": "swap on GET /customers" },
+    { "rule": "shop_id = $1", "noticed": true, "by": "swap on GET /summary" },
+    { "rule": "shop_id = $1", "noticed": true, "by": "swap on GET /best-sellers" },
+    { "rule": "shop_id = $3", "noticed": true, "by": "witness on PATCH /receipts/:id" },
+    { "rule": "shop_id = $2", "noticed": true, "by": "witness on POST /receipts" },
+    { "rule": "shop_id = $2", "noticed": true, "by": "witness on DELETE /receipts/:id" }
+  ]
+}

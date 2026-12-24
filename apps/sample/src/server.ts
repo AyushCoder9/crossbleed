@@ -4,6 +4,7 @@ import { BUGS, createTill, type Me, SCHEMA } from "./till.ts";
 
 /** The sample app behind a real HTTP server and a real Postgres. TILL_BUG picks one of the ten changes. */
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 10 });
+pool.on("error", () => {});
 if (process.argv[2] === "migrate") {
   await pool.query(SCHEMA);
   await pool.end();
@@ -13,7 +14,15 @@ const bug = BUGS.find((b) => b.id === process.env.TILL_BUG);
 if (process.env.TILL_BUG && !bug) throw new Error(`There is no bug called ${process.env.TILL_BUG}`);
 const till = createTill(bug ? { [bug.route]: bug.code } : {});
 pg.types.setTypeParser(20, Number);
-const q = async (sql: string, params?: unknown[]) => (await pool.query(sql, params)).rows;
+// two ways to break halfway, for the tests of the checker
+const stopAfter = Number(process.env.TILL_STOP_AFTER || Number.POSITIVE_INFINITY);
+const cutAfter = Number(process.env.TILL_CUT_AFTER || Number.POSITIVE_INFINITY);
+let requests = 0;
+let queries = 0;
+const q = async (sql: string, params?: unknown[]) => {
+  if (++queries > cutAfter) throw new Error("the database went away");
+  return (await pool.query(sql, params)).rows;
+};
 
 // Practice app only: a made-up session made of a person's number, enough to sign in as somebody.
 const sessions = new Map<string, number>();
@@ -21,6 +30,7 @@ http
   .createServer(async (req, res) => {
     const reply = (status: number, body: string, headers: Record<string, string> = {}) =>
       res.writeHead(status, { "content-type": "application/json", ...headers }).end(body);
+    if (++requests > stopAfter) process.exit(1);
     try {
       let text = "";
       for await (const part of req) text += part;

@@ -10,13 +10,18 @@ const MEASURED = [
   ["Judging by status code, same 40", "15 of 40", "With 6 false alarms. A simple method written for comparison"],
   ["Searching for planted values, same 40", "4 of 40", "Misses totals, order, hashes, encoded values and writes"],
   ["Leaks that appear only under load", "17,441 of 20,000", "One at a time, the same code leaked 0 of 2,000"],
-  ["Real apps it runs on", "2", "Miniflux: 44 paths closed, no openings. Vikunja: 77 closed and 260 not tested"],
+  [
+    "Published flaws it found in Vikunja 2.1.0",
+    "4",
+    "A real to-do app, tested in a version with known flaws. All four are closed in 2.9.1. Two others were not tested",
+  ],
+  ["Miniflux, a feed reader", "0 open, 44 closed", "4 paths could not be tested"],
   [
     "Safety rules it notices losing on Miniflux",
     "12 of 24",
     "The rest are blind spots, or have a second rule behind them. Not checked one by one",
   ],
-  ["Its own cloud app", "0 open, 92 closed", "The first runs found two real bugs in it, though neither was a leak"],
+  ["Its own cloud app", "0 open, 96 closed", "The first runs found two real bugs in it, though neither was a leak"],
 ];
 const COMPARED = [
   [

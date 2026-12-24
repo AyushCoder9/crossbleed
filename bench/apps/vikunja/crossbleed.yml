@@ -4,7 +4,21 @@ app:
   url: http://127.0.0.1:4802
   ready: /api/v1/info
   api: ./openapi.json
-database: { prepare: ../start.sh vikunja migrate }
+database:
+  prepare: ../start.sh vikunja migrate
+  # one customer made through Vikunja's own API: see ../vikunja/template.sh
+  copy:
+    from: $VIKUNJA_TEMPLATE
+    company: 1
+    keep:
+      - project_views.filter
+      - project_views.bucket_configuration
+      - saved_filters.filters
+      - webhooks.events
+      - webhooks.target_url
+      - users.avatar_provider
+      - users.overdue_tasks_reminders_time
+      - users.timezone
 owner: { company: users.id, person: users.id }
 sign_in:
   request: POST /api/v1/login
@@ -20,6 +34,22 @@ fixed:
     users.frontend_settings: null,
     users.extra_settings_links: null,
   }
+links: { project_ancestors.ancestor_id: projects.id }
 skip: [sessions, totp, migration, migration_status, license_status, oauth_codes, user_tokens]
 shared: [unsplash_photos]
+ids:
+  username: users.username
+body:
+  PUT /api/v1/filters: { title: text, filters: value }
+  POST /api/v1/filters/:id: { title: text, filters: value }
+  PUT /api/v1/projects/:id/webhooks: { target_url: value, events: value }
+  POST /api/v1/projects/:id/webhooks/:webhookID: { target_url: value, events: value }
+  POST /api/v1/tasks/:taskID/comments/:commentID: { comment: text }
+  PUT /api/v1/tasks/:taskID/comments: { comment: text }
+  PUT /api/v1/projects/:id/users: { username: users.username }
+  PUT /api/v1/teams/:id/members: { username: users.username }
+values:
+  filters: { filter: "done = false" }
+  target_url: https://example.com/hook
+  events: [task.created]
 rush: { requests: 400, together: 20 }

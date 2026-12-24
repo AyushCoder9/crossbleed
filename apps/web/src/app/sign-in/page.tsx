@@ -10,7 +10,8 @@ export const metadata: Metadata = { title: "Sign in" };
 export default async function Page({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const { next = "/app" } = await searchParams;
   const safe = /^\/(app|join)(\/|$)/.test(next) ? next : "/app"; // never send anybody to another site
-  if (await whoami()) redirect(safe);
+  const me = await whoami();
+  if (me && !me.guest) redirect(safe);
   return (
     <>
       <Header />
@@ -23,7 +24,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ n
               and work without an account.
             </p>
             {cloudReady ? (
-              <SignIn github={hasGitHub} next={safe} />
+              <SignIn github={hasGitHub} next={safe} guest={Boolean(me)} />
             ) : (
               <p>
                 Accounts are not switched on for this server yet. The <a href="/demo">demo</a> needs no account.

@@ -22,7 +22,18 @@ export interface Config {
     reset?: string;
     cwd?: string;
   };
-  database: { url: string; prepare?: string; cwd?: string; env?: string };
+  database: {
+    url: string;
+    prepare?: string;
+    cwd?: string;
+    env?: string;
+    /** A test customer you already have. Planted customers take its shape, never its text. */
+    copy?: { from: string; company: string; keep?: string[] };
+  };
+  /** "local": the app can reach this computer only. "open": no block. */
+  network: "local" | "open";
+  /** Hosts the app may still reach while the rest is blocked */
+  allow_network: string[];
   owner: { company: string; person: string };
   roles: Role[];
   sign_in: {
@@ -95,9 +106,14 @@ export function loadConfig(file?: string): { config: Config; dir: string; file: 
     "rows",
     "settle_ms",
     "allow_hosts",
+    "network",
+    "allow_network",
   ];
   for (const k of Object.keys(c))
     need(known.includes(k), `"${k}" is not a setting. Known settings: ${known.join(", ")}`);
+  need([undefined, "local", "open"].includes(c.network), "network must be local or open");
+  const copy = c.database?.copy;
+  need(!copy || (copy.from && copy.company !== undefined), "database.copy needs from and company");
   const url = new URL(c.app!.url);
   // Never aim at a system on the internet: the app must run on this machine or a private test network the user names.
   need(
@@ -117,7 +133,15 @@ export function loadConfig(file?: string): { config: Config; dir: string; file: 
         prepare: c.database?.prepare,
         cwd: c.database?.cwd,
         env: c.database?.env ?? "DATABASE_URL",
+        // $NAME keeps an address with a password out of the file
+        copy: copy && {
+          ...copy,
+          company: String(copy.company),
+          from: copy.from.replace(/^\$(\w+)$/, (_, n: string) => process.env[n] ?? ""),
+        },
       },
+      network: c.network ?? "local",
+      allow_network: c.allow_network ?? [],
       owner: c.owner!,
       roles: c.roles?.length ? c.roles : [{ name: "member" }],
       sign_in: c.sign_in ?? {},

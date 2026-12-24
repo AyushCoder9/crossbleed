@@ -71,7 +71,7 @@ export async function readSchema(db: Db): Promise<Table[]> {
       left join pg_class f on f.oid = k.confrelid left join pg_namespace fn on fn.oid = f.relnamespace
     where k.contype in ('p', 'f', 'u', 'c') and n.nspname !~ '^pg_' and n.nspname <> 'information_schema'`);
   const indexes = await db.query<Record<string, never>>(`
-    select n.nspname as schema, c.relname as "table",
+    select n.nspname as schema, c.relname as "table", i.indpred is null and not 0 = any(i.indkey::int2[]) as whole,
       (select array_agg(a.attname::text) from unnest(i.indkey::int2[]) k join pg_attribute a on a.attrelid = c.oid and a.attnum = k) as columns
     from pg_index i join pg_class c on c.oid = i.indrelid join pg_namespace n on n.oid = c.relnamespace
     where i.indisunique and not i.indisprimary and n.nspname !~ '^pg_'`);
@@ -119,8 +119,19 @@ export async function readSchema(db: Db): Promise<Table[]> {
       if (c && !c.choices && allowed.length && /= ANY|= '/.test(r.def)) c.choices = allowed;
     }
   }
-  for (const r of indexes.rows as unknown as { schema: string; table: string; columns: string[] | null }[])
-    if (r.columns) tables.get(full(r.schema, r.table))?.unique.push(r.columns);
+  for (const r of indexes.rows as unknown as {
+    schema: string;
+    table: string;
+    whole: boolean;
+    columns: string[] | null;
+  }[]) {
+    const t = tables.get(full(r.schema, r.table));
+    if (!t || !r.columns) continue;
+    t.unique.push(r.columns);
+    // without a primary key, a unique index over required columns tells rows apart just as well
+    if (!t.key.length && r.whole && r.columns.every((c) => t.columns.find((x) => x.name === c)?.notNull))
+      t.key = r.columns;
+  }
   return [...tables.values()];
 }
 
@@ -170,6 +181,15 @@ export function inferLinks(tables: Table[], person: string | null, declared: Rec
       found.push(`${name} -> ${target.name}.${column}`);
     }
   return found;
+}
+
+/** A table with no key at all, such as one that only joins two others: its required links tell its rows apart. */
+export function keysFromLinks(tables: Table[]) {
+  for (const t of tables) {
+    if (t.key.length) continue;
+    const linked = [...new Set(t.foreign.flatMap((f) => f.columns))];
+    if (linked.length && linked.every((c) => t.columns.find((x) => x.name === c)?.notNull)) t.key = linked;
+  }
 }
 
 const COMPANY_NAMES =

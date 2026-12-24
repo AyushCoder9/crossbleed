@@ -1,6 +1,6 @@
 [project]
 name = "crossbleed"
-version = "0.1.0"
+version = "0.2.0"
 description = "pytest plugin that finds leaks between customers by planting values that name their owner"
 requires-python = ">=3.10"
 license = "Apache-2.0"
@@ -10,6 +10,8 @@ classifiers = ["Framework :: Pytest", "Topic :: Security"]
 
 [project.urls]
 Homepage = "https://crossbleed.vercel.app"
+Source = "https://github.com/AyushCoder9/crossbleed"
+Documentation = "https://crossbleed.vercel.app/docs"
 
 [project.entry-points.pytest11]
 crossbleed = "crossbleed.plugin"

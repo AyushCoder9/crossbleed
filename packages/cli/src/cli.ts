@@ -3,6 +3,7 @@ import { approve, makeTest, replay, run, strength, update, wager } from "./comma
 import { ConfigError } from "./config.ts";
 import { HarnessError } from "./harness.ts";
 import { init } from "./init.ts";
+import { VERSION } from "./version.ts";
 
 const HELP = `crossbleed: finds leaks between customers in every code change
 
@@ -40,7 +41,7 @@ export async function main(argv: string[]): Promise<number> {
     return a;
   };
   if (values.version || values.help || !command) {
-    console.log(values.version ? "0.1.0" : HELP);
+    console.log(values.version ? VERSION : HELP);
     return 0;
   }
   switch (command) {

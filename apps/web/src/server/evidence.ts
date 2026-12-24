@@ -20,7 +20,7 @@ export async function signPack(project: string) {
       finished_at: Date;
       result: { findings: { state: string }[]; gaps: unknown[]; closed: number; requests: number };
     }>(
-      "select r.id, r.commit_sha, r.finished_at, r.result from run r join project p on p.id = r.project_id where r.project_id = $1 and r.status = 'finished' and r.result is not null and r.pull_request is null and r.branch = p.default_branch order by r.finished_at desc limit 1",
+      "select r.id, r.commit_sha, r.finished_at, r.result from run r join project p on p.id = r.project_id where r.project_id = $1 and r.status = 'finished' and r.kind = 'check' and r.result is not null and r.pull_request is null and r.branch = p.default_branch order by r.finished_at desc limit 1",
       [project],
     );
     if (!run) throw new Refuse(409, "There is no finished run on the default branch yet");

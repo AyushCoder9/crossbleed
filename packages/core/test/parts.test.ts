@@ -1,4 +1,4 @@
-import { gzipSync } from "node:zlib";
+import { deflateRawSync, gzipSync } from "node:zlib";
 import { describe, expect, test } from "vitest";
 import {
   encodeMark,
@@ -34,6 +34,47 @@ describe("unwrap", () => {
     ["a JWT", `${b64('{"alg":"none"}')}.${Buffer.from(JSON.stringify({ email: mark })).toString("base64url")}.sig`],
   ])("reads %s", async (_, body) => expect(await found(body)).toBe(true));
   test("reads gzip", async () => expect(await found(gzipSync(`a ${mark} b`))).toBe(true));
+  test.each([
+    ["stored", 0],
+    ["deflated", 8],
+  ])("reads the second file of a zip, %s, as in Excel and Word files", async (_, method) => {
+    const files = [
+      ["a.txt", "nothing here"],
+      ["b.xml", `<v>${mark}</v>`],
+    ].map(([name, text]) => {
+      const data = method ? deflateRawSync(Buffer.from(text)) : Buffer.from(text);
+      return { name: Buffer.from(name), data, size: text.length };
+    });
+    const parts: Buffer[] = [];
+    const list: Buffer[] = [];
+    let at = 0;
+    for (const f of files) {
+      const head = Buffer.alloc(30);
+      head.writeUInt32LE(0x04034b50, 0);
+      head.writeUInt16LE(method, 8);
+      head.writeUInt32LE(f.data.length, 18);
+      head.writeUInt32LE(f.size, 22);
+      head.writeUInt16LE(f.name.length, 26);
+      const entry = Buffer.alloc(46);
+      entry.writeUInt32LE(0x02014b50, 0);
+      entry.writeUInt16LE(method, 10);
+      entry.writeUInt32LE(f.data.length, 20);
+      entry.writeUInt32LE(f.size, 24);
+      entry.writeUInt16LE(f.name.length, 28);
+      entry.writeUInt32LE(at, 42);
+      parts.push(head, f.name, f.data);
+      list.push(entry, f.name);
+      at += 30 + f.name.length + f.data.length;
+    }
+    const directory = Buffer.concat(list);
+    const end = Buffer.alloc(22);
+    end.writeUInt32LE(0x06054b50, 0);
+    end.writeUInt16LE(2, 8);
+    end.writeUInt16LE(2, 10);
+    end.writeUInt32LE(directory.length, 12);
+    end.writeUInt32LE(at, 16);
+    expect(await found(new Uint8Array(Buffer.concat([...parts, directory, end])))).toBe(true);
+  });
   test("a zip bomb is refused quickly", async () => {
     const t = performance.now();
     const layers = await unwrap(gzipSync(Buffer.alloc(200_000_000)));
@@ -124,6 +165,16 @@ describe("lock file", () => {
   test("an approval made in the pull request is pointed out", () => {
     const l = { ...fact(), note: { kind: "approved" as const, reason: "x" } };
     expect(judge(run([fact()]), [], [l])).toMatchObject({ pass: true, approvedHere: [l] });
+    // the same approval already on the base branch, or a line without one, is nothing new
+    expect(judge(run([fact()]), [l], [l]).approvedHere).toEqual([]);
+    expect(judge(run([]), [], [{ ...fact({ whose: "own company" }) }]).approvedHere).toEqual([]);
+  });
+  test("new facts about people's own data are listed apart from openings", () => {
+    const own = fact({ whose: "own company" });
+    const v = judge(run([fact(), own, fact({ whose: "own company", outsider: true, viewer: "former" })]), []);
+    expect(v.added.map((f) => f.viewer)).toEqual(["staff"]);
+    expect(v.blocking).toHaveLength(2);
+    expect(judge(run([own]), [own]).added).toEqual([]);
   });
   test("lost access is reported, unless the page could not be tested", () => {
     const own = { ...fact({ whose: "own company" }) };
@@ -151,6 +202,21 @@ describe("strength", () => {
     expect(r.map((x) => x.rule)).toContain("a.shop_id = $1");
     for (const x of r) expect(x.weakened.match(/or true/g)).toHaveLength(1);
   });
+  test("knows a rule by its other side: a parameter, a text, a number, a column, a function or a subquery", () => {
+    const rule = (where: string) => weaken(`select 1 from a where ${where}`, cols).map((x) => x.rule);
+    expect(rule("shop_id = $1")).toEqual(["shop_id = $1"]);
+    expect(rule("shop_id = 'x'")).toEqual(["shop_id = 'x'"]);
+    expect(rule("shop_id = 7")).toEqual(["shop_id = 7"]);
+    expect(rule("shop_id = b.owner and x = 1")).toEqual(["shop_id = b.owner"]);
+    expect(rule("shop_id = current_shop(1, (2)) and x = 1")).toEqual(["shop_id = current_shop(1, (2))"]);
+    expect(rule("shop_id = (select 1) and x = 1")).toEqual(["shop_id = (select 1)"]);
+    expect(rule("shop_id = $1::uuid and x = 1")).toEqual(["shop_id = $1::uuid"]);
+    expect(rule("shop_id > 3")).toEqual([]);
+  });
+  test("a bracket ends with its own clause", () => {
+    const r = weaken("select (select max(x) from b where b.shop_id = $1), shop_id = $2 from a where y = 1", cols);
+    expect(r.map((x) => x.rule)).toEqual(["b.shop_id = $1"]);
+  });
   test("never touches strings, comments or written values", () => {
     expect(weaken("select 'shop_id = $1' -- where shop_id = $1\n from a", cols)).toEqual([]);
     expect(weaken("insert into a (shop_id) values ($1)", cols)).toEqual([]);
@@ -168,6 +234,9 @@ test("only steady differences count", () => {
   const p = (o: object) => partsOf(200, JSON.stringify(o));
   const noisy = steadyDifferences([p({ t: 1, x: 5 }), p({ t: 2, x: 5 })], [p({ t: 3, x: 9 }), p({ t: 4, x: 9 })]);
   expect(noisy.map((d) => d.path)).toEqual(["x"]);
+  // steady on one side only is not enough
+  expect(steadyDifferences([p({ x: 5 }), p({ x: 6 })], [p({ x: 9 }), p({ x: 9 })])).toEqual([]);
+  expect(steadyDifferences([p({ x: 5 }), p({ x: 5 })], [p({ x: 9 }), p({ x: 8 })])).toEqual([]);
 });
 
 test("the bet stays quiet on safe answers and finds a leak", () => {

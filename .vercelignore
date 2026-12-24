@@ -1,5 +1,4 @@
 /docs
-/prototypes
 .env*
 node_modules
 .next

@@ -1,10 +1,16 @@
 {
   "name": "crossbleed",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Tests every code change for leaks between customers, and names whose data got out and where.",
   "type": "module",
   "license": "Apache-2.0",
   "homepage": "https://crossbleed.vercel.app",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AyushCoder9/crossbleed.git",
+    "directory": "packages/cli"
+  },
+  "bugs": "https://github.com/AyushCoder9/crossbleed/issues",
   "bin": {
     "crossbleed": "dist/cli.js"
   },

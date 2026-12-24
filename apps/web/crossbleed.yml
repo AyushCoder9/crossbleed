@@ -25,6 +25,7 @@ app:
     - GET /api/v1/evidence/:evidenceId
     - GET /app
     - GET /app/p/:projectId
+    - GET /app/p/:projectId/o/:findingId
     - GET /app/runs/:runId
     - GET /app/team/:orgId
 database: { prepare: APP_DB_PASSWORD=crossbleed-check-password node --import tsx db/migrate.ts }
@@ -39,9 +40,12 @@ sign_in:
     header: cookie,
   }
 headers: { origin: "http://localhost:4620" }
-shared: [schema_migration, verification, rateLimit]
+shared: [schema_migration, verification, rateLimit, delivery]
 skip: [session, passkey, account]
+ids: { findingId: opening.finding_id }
 fixed:
+  run.kind: check
+  opening.finding_id: [raaa, rbbb, rccc]
   run.status: finished
   run.branch: main
   run.pull_request: null

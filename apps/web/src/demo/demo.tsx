@@ -1,6 +1,6 @@
 "use client";
 import { BUGS } from "@crossbleed/sample";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BenchProvider, type BenchState, type Station, useBench } from "@/bench/use-bench";
 import { SHOPS } from "@/lib/shops";
 import type { Rack } from "@/rack/rack";
@@ -9,6 +9,8 @@ import { useLamp } from "@/ui/theme";
 import { Ai } from "./ai";
 import { Code } from "./code";
 import { Evidence } from "./evidence";
+import { Findings } from "./findings";
+import { Fix } from "./fix";
 import { Look } from "./look";
 import { MapStation } from "./map";
 import { Pull } from "./pull";
@@ -19,6 +21,7 @@ import { Terminal } from "./terminal";
 const STATIONS: { id: Station; label: string; View: () => React.ReactNode }[] = [
   { id: "look", label: "Look around", View: Look },
   { id: "code", label: "Break it", View: Code },
+  { id: "fix", label: "Fix it", View: Fix },
   { id: "rush", label: "Rush hour", View: Rush },
   { id: "pull", label: "Pull request", View: Pull },
   { id: "ai", label: "AI answers", View: Ai },
@@ -211,6 +214,43 @@ function Tour() {
   );
 }
 
+function Recorded() {
+  const b = useBench();
+  const [bug, setBug] = useState("receipt");
+  const picked = BUGS.find((x) => x.id === bug)!;
+  return (
+    <div className="station">
+      <h1>A recorded run</h1>
+      <p className="lede">
+        This browser could not run the live demo. These are real results from the same app and the same checks, recorded
+        earlier.
+      </p>
+      <div className="row">
+        <label htmlFor="recorded">The change to the app</label>
+        <select
+          id="recorded"
+          value={bug}
+          onChange={(e) => {
+            setBug(e.target.value);
+            b.watch(e.target.value);
+          }}
+        >
+          {BUGS.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.title}
+            </option>
+          ))}
+        </select>
+        <button type="button" className="link" onClick={b.start}>
+          Try the live demo again
+        </button>
+      </div>
+      <p className="quiet">{picked.why}</p>
+      <Findings />
+    </div>
+  );
+}
+
 function Workbench() {
   const b = useBench();
   const { View } = STATIONS.find((s) => s.id === b.station)!;
@@ -258,6 +298,8 @@ function Workbench() {
               <View />
             </div>
           </>
+        ) : b.phase === "recorded" ? (
+          <Recorded />
         ) : (
           <div className="intro">
             <h1>Try to get a leak past it.</h1>
@@ -282,7 +324,16 @@ function Workbench() {
                 </button>
                 <span className="quiet">Downloads 5.4 MB. No account.</span>
               </div>
-              {b.problem ? <p className="miss">The demo could not start: {b.problem}</p> : null}
+              {b.problem ? (
+                <>
+                  <p className="miss">The demo could not start: {b.problem}</p>
+                  <p>
+                    <button type="button" className="link" onClick={() => b.watch("receipt")}>
+                      Look at a recorded run instead
+                    </button>
+                  </p>
+                </>
+              ) : null}
             </div>
           </div>
         )}

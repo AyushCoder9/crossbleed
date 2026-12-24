@@ -21,11 +21,13 @@ import {
 import { type Config, loadConfig } from "./config.ts";
 import { Harness, HarnessError, type Say } from "./harness.ts";
 import { comment, markdown, page, regression, terminal, toGitHub } from "./report.ts";
-import { uploadRun } from "./upload.ts";
+import { follow, uploadRun, uploadStrength } from "./upload.ts";
 
 export interface Saved {
   at: string;
   commit?: string;
+  /** Whether the app could reach the internet */
+  network?: string;
   result: RunResult;
   verdict: Verdict & { approvedHere: LockLine[] };
 }
@@ -78,15 +80,22 @@ function baseLock(flags: Flags): { lines: LockLine[]; touched: string[] } | null
   };
 }
 
-async function withHarness<T>(flags: Flags, use: (h: Harness, c: Config) => Promise<T>): Promise<T> {
+async function withHarness<T>(flags: Flags, use: (h: Harness, c: Config) => Promise<T>, onStep?: Say): Promise<T> {
   const { config, dir } = loadConfig(flags.config);
-  const h = new Harness(config, dir, sayer(flags));
+  const say = sayer(flags);
+  const h = new Harness(config, dir, (step, detail) => {
+    say(step, detail);
+    onStep?.(step, detail);
+  });
   const stop = () => void h.close().finally(() => process.exit(130));
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
   try {
     await h.open();
-    return await use(h, config);
+    const out = await use(h, config);
+    if (h.died)
+      throw new HarnessError(`The app stopped during the check, so the result proves nothing.\n${h.lastWords}`);
+    return out;
   } finally {
     process.off("SIGINT", stop);
     process.off("SIGTERM", stop);
@@ -95,34 +104,51 @@ async function withHarness<T>(flags: Flags, use: (h: Harness, c: Config) => Prom
 }
 
 export async function run(flags: Flags): Promise<number> {
-  const result = await withHarness(flags, async (h) => {
-    const r = await h.check();
-    if (!r.gotIn.some((id) => h.viewers.some((v) => v.id === id && !v.outsider)))
-      throw new HarnessError(
-        "Nobody who signed in could open a single page, so this run proves nothing. Check sign_in and roles in crossbleed.yml.",
-      );
-    // a second, slower crowd: answers are held so requests from different customers really overlap
-    if (h.config.rush) {
-      h.hold(3);
-      const slow = await h.check({
-        routes: h.routes.filter((x) => isRead(x)),
-        rush: { requests: Math.min(300, h.config.rush.requests), together: h.config.rush.together },
-        only: { swap: false, witness: false },
-      });
-      h.hold(0);
-      const have = new Set(r.findings.map(factId));
-      r.findings.push(...slow.findings.filter((f) => !have.has(factId(f))));
-      r.requests += slow.requests;
-      r.rush.requests += slow.rush.requests;
-      r.rush.leaked += slow.rush.leaked;
-    }
-    return r;
-  });
+  const cloud = process.env.CROSSBLEED_URL ? await follow("check") : null;
+  if (cloud) console.error(cloud.said);
+  try {
+    return await checked(flags, cloud);
+  } catch (e) {
+    await cloud?.failed((e as Error).message);
+    throw e;
+  }
+}
+async function checked(flags: Flags, cloud: Awaited<ReturnType<typeof follow>> | null): Promise<number> {
+  let network = "";
+  const result = await withHarness(
+    flags,
+    async (h) => {
+      network = h.network;
+      const r = await h.check();
+      if (!r.gotIn.some((id) => h.viewers.some((v) => v.id === id && !v.outsider)))
+        throw new HarnessError(
+          "Nobody who signed in could open a single page, so this run proves nothing. Check sign_in and roles in crossbleed.yml.",
+        );
+      // a second, slower crowd: answers are held so requests from different customers really overlap
+      if (h.config.rush) {
+        h.hold(3);
+        const slow = await h.check({
+          routes: h.routes.filter((x) => isRead(x)),
+          rush: { requests: Math.min(300, h.config.rush.requests), together: h.config.rush.together },
+          only: { mark: false, swap: false, witness: false },
+        });
+        h.hold(0);
+        const have = new Set(r.findings.map(factId));
+        r.findings.push(...slow.findings.filter((f) => !have.has(factId(f))));
+        r.requests += slow.requests;
+        r.rush.requests += slow.rush.requests;
+        r.rush.leaked += slow.rush.leaked;
+      }
+      return r;
+    },
+    cloud?.step,
+  );
   const proposed = readFileLock(lockPath(flags));
   const base = baseLock(flags);
   const s: Saved = {
     at: new Date().toISOString(),
     commit: git("rev-parse", "HEAD")?.trim(),
+    network,
     result,
     verdict: judge(result, base?.lines ?? proposed, proposed),
   };
@@ -159,9 +185,9 @@ export async function run(flags: Flags): Promise<number> {
     toGitHub(s, text);
     console.error(await comment(text).catch((e: Error) => `could not comment: ${e.message}`));
   }
-  if (process.env.CROSSBLEED_URL)
+  if (cloud?.id)
     console.error(
-      await uploadRun(s, writeLock(nextLock(result, proposed))).catch(
+      await uploadRun(cloud, s, writeLock(nextLock(result, proposed))).catch(
         (e: Error) => `The run was not uploaded: ${e.message}. The result above still counts.`,
       ),
     );
@@ -258,6 +284,8 @@ export async function strength(flags: Flags): Promise<number> {
     tap.rewrite(null);
     return out;
   });
+  if (process.env.CROSSBLEED_URL)
+    console.error(await uploadStrength(rows).catch((e: Error) => `The result was not uploaded: ${e.message}`));
   if (flags.json) console.log(JSON.stringify(rows, null, 2));
   else {
     for (const r of rows)

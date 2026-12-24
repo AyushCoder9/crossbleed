@@ -1,3 +1,4 @@
+import { gzipSync } from "node:zlib";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 
@@ -73,4 +74,39 @@ test("code that never ends is stopped and the demo recovers", async ({ page }) =
   await page.getByText("The correct app").click();
   await page.getByRole("button", { name: "Run the check" }).click();
   await expect(page.locator(".verdict")).toContainText("No path between shops", { timeout: 40_000 });
+});
+test("a browser that cannot run the demo gets a recorded run", async ({ page }) => {
+  await page.route("**/bench/*.bin", (r) => r.abort());
+  await page.goto("/demo");
+  await page.getByRole("button", { name: "Start the demo" }).click();
+  await page.getByRole("button", { name: "Look at a recorded run instead" }).click();
+  await expect(page.locator(".verdict")).toContainText("8 new paths");
+  await page.getByLabel("The change to the app").selectOption({ label: "Harmless tidy-up" });
+  await expect(page.locator(".verdict")).toContainText("No path between shops");
+});
+test("the home page stays light and does not jump", async ({ page }, info) => {
+  test.skip(info.project.name === "safari", "layout shift is only measured by Chrome");
+  await page.addInitScript(() => {
+    Object.assign(window, { shift: 0 });
+    new PerformanceObserver((l) => {
+      for (const e of l.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean })[])
+        if (!e.hadRecentInput) (window as unknown as { shift: number }).shift += e.value;
+    }).observe({ type: "layout-shift", buffered: true });
+  });
+  const files: Promise<{ kind: string; size: number }>[] = [];
+  page.on("response", (r) => {
+    const kind = r.request().resourceType();
+    if (["script", "stylesheet", "font"].includes(kind))
+      files.push(r.body().then((b) => ({ kind, size: kind === "font" ? b.length : gzipSync(b).length })));
+  });
+  await page.goto("/");
+  await expect(page.locator("h1").first()).toBeVisible();
+  await page.waitForTimeout(4000);
+  const all = await Promise.all(files);
+  const size = (kind: string) => all.filter((f) => f.kind === kind).reduce((n, f) => n + f.size, 0);
+  console.log(`scripts ${size("script")}, styles ${size("stylesheet")}, fonts ${size("font")}`);
+  expect(size("script")).toBeLessThan(460_000);
+  expect(size("stylesheet")).toBeLessThan(30_000);
+  expect(size("font")).toBeLessThan(200_000);
+  expect(await page.evaluate(() => (window as unknown as { shift: number }).shift)).toBeLessThan(0.05);
 });

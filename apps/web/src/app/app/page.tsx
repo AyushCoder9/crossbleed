@@ -23,7 +23,7 @@ export default async function Page() {
       ...t,
       projects: await asTeam(t.id, (q) =>
         q<Row>(`select p.id, p.name, p.repo, (select count(*)::int from opening o where o.project_id = p.id and o.closed_at is null and o.state in ('new', 'expired')) as open, r.finished_at as last, r.pass
-      from project p left join lateral (select finished_at, pass from run where project_id = p.id and status = 'finished' order by finished_at desc limit 1) r on true order by p.created_at`),
+      from project p left join lateral (select finished_at, pass from run where project_id = p.id and status = 'finished' and kind = 'check' order by finished_at desc limit 1) r on true order by p.created_at`),
       ),
     })),
   );

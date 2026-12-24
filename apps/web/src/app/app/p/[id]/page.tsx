@@ -1,6 +1,7 @@
 import type { Finding } from "@crossbleed/core";
 import { Act } from "@/cloud/client";
 import { Frame, need, when } from "@/cloud/frame";
+import { History } from "@/cloud/history";
 import { AccessMap } from "@/demo/map";
 import { projectAccess } from "@/server/api";
 import { SITE } from "@/server/auth";
@@ -10,7 +11,9 @@ import { Valve } from "@/ui/valve";
 const TABS = [
   ["runs", "Runs"],
   ["openings", "Openings"],
+  ["history", "History"],
   ["map", "Access map"],
+  ["strength", "Strength"],
   ["approvals", "Approvals"],
   ["evidence", "Evidence"],
   ["settings", "Settings"],
@@ -56,7 +59,7 @@ export default async function Page({
       started_at: Date;
       finished_at: Date | null;
     }>(
-      "select id, status, commit_sha, branch, pull_request, pass, open_count, closed_count, gap_count, started_at, finished_at from run where project_id = $1 order by started_at desc limit 50",
+      "select id, status, commit_sha, branch, pull_request, pass, open_count, closed_count, gap_count, started_at, finished_at from run where project_id = $1 and kind = 'check' order by started_at desc limit 50",
       [id],
     ),
     openings:
@@ -84,6 +87,26 @@ export default async function Page({
             [id, moment],
           )
         : [],
+    spans:
+      tab === "history"
+        ? await q<Line & { valid_from: Date; valid_until: Date | null }>(
+            "select viewer, whose, can, what, place, outsider, note, valid_from, valid_until from access_line where project_id = $1 and (whose = 'other company' or outsider) order by valid_from desc limit 2000",
+            [id],
+          )
+        : [],
+    strength:
+      tab === "strength"
+        ? (
+            await q<{
+              commit_sha: string;
+              finished_at: Date;
+              result: { rows: { rule: string; noticed: boolean; by: string }[] };
+            }>(
+              "select commit_sha, finished_at, result from run where project_id = $1 and kind = 'strength' and status = 'finished' and result is not null order by finished_at desc limit 1",
+              [id],
+            )
+          )[0]
+        : undefined,
     evidence:
       tab === "evidence" && a.role
         ? await q<{ id: string; sha256: string; created_at: Date }>(
@@ -133,7 +156,13 @@ export default async function Page({
                         style={{ flexWrap: "nowrap" }}
                       >
                         <Valve open={r.pass === false} size={22} />
-                        {r.status === "running" ? "running" : r.pass ? "passed" : "blocked"}
+                        {r.status === "running"
+                          ? "running"
+                          : r.status === "failed"
+                            ? "could not run"
+                            : r.pass
+                              ? "passed"
+                              : "blocked"}
                       </a>
                     </td>
                     <td>
@@ -175,7 +204,9 @@ export default async function Page({
                     </td>
                     <td>{o.viewer}</td>
                     <td>
-                      {o.can} <code>{o.what}</code> of another company
+                      <a href={`/app/p/${id}/o/${o.finding_id}`}>
+                        {o.can} <code>{o.what}</code> of another company
+                      </a>
                     </td>
                     <td>
                       <code>{o.place}</code>
@@ -189,6 +220,51 @@ export default async function Page({
           </Scroll>
         ) : (
           <p>Nothing has been open on {project.default_branch}.</p>
+        )
+      ) : null}
+      {tab === "history" ? (
+        moments.length ? (
+          <History
+            moments={[...moments].reverse().map((m) => ({
+              id: m.id,
+              at: new Date(m.finished_at!).getTime() + 1000,
+              when: when(m.finished_at),
+              sha: m.commit_sha?.slice(0, 7) ?? "",
+            }))}
+            spans={data.spans.map((l) => ({
+              fact: {
+                viewer: l.viewer,
+                whose: l.whose,
+                can: l.can,
+                what: l.what,
+                where: l.place,
+                id: "",
+                outsider: false,
+              },
+              outsider: l.outsider,
+              approved: Boolean(l.note),
+              from: new Date(l.valid_from).getTime(),
+              until: l.valid_until && new Date(l.valid_until).getTime(),
+            }))}
+          />
+        ) : (
+          <p>History starts with the first run on {project.default_branch}.</p>
+        )
+      ) : null}
+      {tab === "strength" ? (
+        data.strength ? (
+          <StrengthTable {...data.strength} />
+        ) : (
+          <div className="stack">
+            <p>
+              Who checks the checker? <code>crossbleed strength</code> switches off your safety rules one at a time in
+              the test copy, and lists the ones nobody noticed. It is slow, so run it nightly.
+            </p>
+            <Scroll as="pre" className="code" label="Code">{`- run: npx --yes ${SITE}/crossbleed.tgz strength
+  env:
+    CROSSBLEED_URL: ${SITE}
+    CROSSBLEED_PROJECT: ${id}`}</Scroll>
+          </div>
         )
       ) : null}
       {tab === "map" ? (
@@ -315,6 +391,50 @@ export default async function Page({
         </>
       ) : null}
     </Frame>
+  );
+}
+function StrengthTable({
+  commit_sha,
+  finished_at,
+  result: { rows },
+}: {
+  commit_sha: string;
+  finished_at: Date;
+  result: { rows: { rule: string; noticed: boolean; by: string }[] };
+}) {
+  const good = rows.filter((r) => r.noticed).length;
+  return (
+    <>
+      <p className="bignum">
+        <span className={good === rows.length ? "good" : "miss"}>{good}</span> of {rows.length} removed rules noticed
+      </p>
+      <p className="quiet">
+        Commit <code>{commit_sha?.slice(0, 8)}</code>, {when(finished_at)}. A rule that was not noticed is a blind spot,
+        or has a second rule behind it that still protects the page.
+      </p>
+      <Scroll>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Rule switched off</th>
+              <th scope="col">Noticed</th>
+            </tr>
+          </thead>
+          <tbody>
+            {[...rows]
+              .sort((a, b) => Number(a.noticed) - Number(b.noticed))
+              .map((r, i) => (
+                <tr key={r.rule + r.by + i}>
+                  <td>
+                    <code>{r.rule}</code>
+                  </td>
+                  <td className={r.noticed ? "good" : "miss"}>{r.noticed ? `yes, by ${r.by}` : "no"}</td>
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      </Scroll>
+    </>
   );
 }
 function Connect({ id }: { id: string }) {

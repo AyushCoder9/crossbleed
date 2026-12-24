@@ -12,10 +12,6 @@ playwright-report
 .crossbleed
 graphify-out
 .DS_Store
-# private planning notes
-docs/PLAN*.md
-docs/PLAN*.html
-docs/images
 apps/web/public/bench
 apps/web/src/bench/files.json
 apps/sample/.tmp-*
@@ -24,3 +20,6 @@ __pycache__
 *.egg-info
 .pytest_cache
 apps/web/public/crossbleed.tgz
+# written again by `next dev`
+apps/web/AGENTS.md
+/out

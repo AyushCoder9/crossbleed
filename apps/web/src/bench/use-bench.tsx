@@ -5,7 +5,7 @@ import { createContext, use, useCallback, useEffect, useMemo, useRef, useState }
 import { Bench } from "./client";
 import type { Changes, CheckReport, StrengthRow } from "./protocol";
 
-export type Station = "look" | "code" | "rush" | "pull" | "ai" | "strength" | "map" | "evidence" | "terminal";
+export type Station = "look" | "code" | "fix" | "rush" | "pull" | "ai" | "strength" | "map" | "evidence" | "terminal";
 /** Who is looking, and at which page. */
 export interface Seat {
   shop: number;
@@ -13,7 +13,7 @@ export interface Seat {
   page: number;
   target: number;
 }
-type Phase = "idle" | "loading" | "ready" | "failed";
+type Phase = "idle" | "loading" | "ready" | "failed" | "recorded";
 
 function useBenchState() {
   const bench = useRef<Bench | null>(null);
@@ -50,6 +50,19 @@ function useBenchState() {
     } catch (e) {
       setProblem(e instanceof Error ? e.message : String(e));
       setPhase("failed");
+    }
+  }, []);
+
+  /** For a browser that cannot run the database: real results, made earlier on another computer. */
+  const watch = useCallback(async (id: string) => {
+    try {
+      const all = (await fetch("/recorded.json").then((r) => r.json())) as Record<string, CheckReport>;
+      setReport(all[id]);
+      setStale(false);
+      setProblem("");
+      setPhase("recorded");
+    } catch {
+      setProblem("The recorded run could not be loaded. Check your connection and try again.");
     }
   }, []);
 
@@ -165,6 +178,7 @@ function useBenchState() {
     tour,
     setTour,
     start,
+    watch,
     ask,
     setChange,
     pickBug,

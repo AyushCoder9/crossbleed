@@ -7,6 +7,7 @@ import {
   type Db,
   findOwners,
   inferLinks,
+  keysFromLinks,
   type Ownership,
   type Reply,
   type Route,
@@ -21,6 +22,8 @@ import {
 } from "@crossbleed/core";
 import pg from "pg";
 import type { Config, Role } from "./config.ts";
+import { readShapes, type Shapes } from "./copy.ts";
+import { buildFence, type Fence } from "./fence.ts";
 import { McpClient, type McpTool, toolRoute } from "./mcp-client.ts";
 import { Catcher } from "./outbox.ts";
 import { build, fromHar, fromOpenApi } from "./routes.ts";
@@ -75,6 +78,7 @@ export class Harness {
   private child: ChildProcess | null = null;
   private catcher: Catcher | null = null;
   private mcp: McpClient | null = null;
+  private fence: Fence | null = null;
   private appLog = "";
   tables: Table[] = [];
   owners!: Ownership;
@@ -83,6 +87,15 @@ export class Harness {
   viewers: Viewer[] = [];
   private readonly sessions = new Map<string, Record<string, string>>();
   signInProblems: string[] = [];
+  /** Whether the app could reach the internet during the run */
+  network = "not blocked: Crossbleed did not start the app";
+  get lastWords() {
+    return this.appLog.trim().slice(-1500);
+  }
+  /** The app stopped by itself, so nothing after that proves anything */
+  get died() {
+    return this.child !== null && (this.child.exitCode !== null || this.child.signalCode !== null);
+  }
 
   constructor(
     readonly config: Config,
@@ -124,6 +137,7 @@ export class Harness {
     const dot = this.config.owner.company.lastIndexOf(".");
     const guessed = inferLinks(this.tables, this.personRef()[0], this.config.links);
     if (guessed.length) this.say("links", `${guessed.length} links worked out from column names`);
+    keysFromLinks(this.tables);
     this.owners = findOwners(
       this.tables,
       { table: this.config.owner.company.slice(0, dot), column: this.config.owner.company.slice(dot + 1) },
@@ -138,7 +152,22 @@ export class Harness {
       fixed[column.includes(".") ? column : `${personTable}.${column}`] ??= this.config.roles.map(
         (r) => r.where?.[column] ?? null,
       );
+    let like: Shapes | undefined;
+    const copy = this.config.database.copy;
+    if (copy) {
+      if (!copy.from) throw new HarnessError("database.copy.from is empty. Is that environment variable set?");
+      const got = await readShapes(copy.from, copy.company, this.tables, this.owners, 3).catch((e: Error) => {
+        throw new HarnessError(`Could not read the customer to copy: ${e.message}`);
+      });
+      if (!got.shapes.size)
+        throw new HarnessError(`database.copy: no customer ${copy.company} in ${this.config.owner.company}.`);
+      like = got.shapes;
+      this.say("copy", `the shape of customer ${copy.company}, from ${like.size} tables`);
+      for (const p of got.problems) this.say("not copied", p);
+    }
     this.world = await new World(this.tables, this.owners, {
+      like,
+      keep: copy?.keep,
       companies: this.config.companies,
       rows: this.config.rows,
       project: this.name.split("_")[0] + this.dir,
@@ -198,11 +227,23 @@ export class Harness {
     this.tap = new PostgresTap({ host: target.hostname, port: Number(target.port || 5432) });
     const port = await this.tap.listen();
     const url = withDatabase(this.config.database.url, this.name, port);
+    const ready = new URL(this.config.app.ready ?? "/", this.config.app.url);
     if (this.config.app.start) {
+      // otherwise a dev server left running would be tested in place of the app
+      if (await fetch(ready, { signal: AbortSignal.timeout(1000), redirect: "manual" }).catch(() => null))
+        throw new HarnessError(`Something already answers at ${ready}. Stop it, or change app.url to a free port.`);
       this.say("app", this.config.app.start);
-      this.child = spawn(this.config.app.start, {
+      const fence = (this.fence = await buildFence(
+        this.config.app.start,
+        this.config.network,
+        this.config.allow_network,
+      ));
+      this.network = fence.note;
+      this.say("network", `outgoing connections ${fence.note}`);
+      const command = fence.wrap(this.config.app.start);
+      this.child = spawn(command.file, command.args, {
         cwd: resolve(this.dir, this.config.app.cwd ?? "."),
-        shell: true,
+        windowsVerbatimArguments: process.platform === "win32",
         detached: process.platform !== "win32",
         stdio: ["ignore", "pipe", "pipe"],
         env: {
@@ -217,10 +258,11 @@ export class Harness {
           this.appLog = (this.appLog + d).slice(-6000);
         });
     }
-    const ready = new URL(this.config.app.ready ?? "/", this.config.app.url);
     for (let i = 0; i < 240; i++) {
-      if (this.child && this.child.exitCode !== null)
-        throw new HarnessError(`The app stopped before it was ready.\n${this.appLog.trim().slice(-1500)}`);
+      if (this.died)
+        throw new HarnessError(
+          `The app stopped before it was ready.\n${this.lastWords}${this.network.startsWith("blocked") ? "\nIts outgoing connections are blocked. If it needs one to start, set network: open in crossbleed.yml." : ""}`,
+        );
       try {
         const r = await fetch(ready, { signal: AbortSignal.timeout(2000), redirect: "manual" });
         if (r.status < 500) return;
@@ -386,6 +428,8 @@ export class Harness {
 
   /** Stops the app and removes the one database this run created. */
   async close() {
+    // stops what runs as another user as well, which a plain signal cannot
+    this.fence?.stop();
     if (this.child?.pid && this.child.exitCode === null) {
       try {
         process.kill(process.platform === "win32" ? this.child.pid : -this.child.pid, "SIGTERM");

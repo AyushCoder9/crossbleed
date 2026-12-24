@@ -732,3 +732,43 @@ nav.tabs a[aria-current] {
 input[type="file"] {
   max-width: 100%;
 }
+
+/* a run while it works, and the history of the default branch */
+.steps {
+  display: grid;
+  gap: 0.35rem;
+  margin: 1rem 0 0;
+  padding-left: 1.4rem;
+}
+.steps li:last-child strong {
+  color: var(--lamp);
+}
+.history .bars {
+  display: flex;
+  align-items: end;
+  gap: 3px;
+  height: 7rem;
+}
+.history .bars button {
+  flex: 1;
+  max-width: 3rem;
+  height: 100%;
+  display: flex;
+  align-items: end;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  opacity: 0.45;
+}
+.history .bars button.on {
+  opacity: 1;
+}
+.history .bars span {
+  width: 100%;
+  background: currentColor;
+}
+.history input[type="range"] {
+  width: 100%;
+  accent-color: var(--lamp);
+}

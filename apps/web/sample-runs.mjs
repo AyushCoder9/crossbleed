@@ -1,7 +1,7 @@
 // Makes the sample project's history by really running the checks on the sample app, one run per made-up commit.
 import { writeFileSync } from "node:fs";
-import { judge, nextLock, writeLock } from "@crossbleed/core";
-import { BUGS, openLab } from "@crossbleed/sample";
+import { judge, nextLock, ownerColumns, weaken, writeLock } from "@crossbleed/core";
+import { BUGS, HANDLERS, openLab } from "@crossbleed/sample";
 import { PGlite } from "@electric-sql/pglite";
 
 const lab = await openLab(await PGlite.create());
@@ -62,4 +62,25 @@ for (const [i, c] of commits.entries()) {
   console.log(c.branch, v.pass, v.blocking.length);
 }
 writeFileSync(new URL("src/server/sample-runs.json", import.meta.url), JSON.stringify(out));
+
+// the strength test on the same app: one owner rule off at a time
+const columns = ownerColumns(lab.world.owners, lab.world.tables);
+const rows = [];
+for (const [route, handler] of Object.entries(HANDLERS))
+  for (const [, sql] of handler.matchAll(/"((?:select|update|insert|delete) [^"]*)"/g))
+    for (const w of weaken(sql, columns)) {
+      const r = await lab.check({ [route]: handler.replace(sql, w.weakened) }, { rush: undefined });
+      const f = judge(r, lock).blocking[0];
+      rows.push({ rule: w.rule, noticed: Boolean(f), by: f ? `${f.evidence.check} on ${f.where}` : "" });
+    }
+writeFileSync(new URL("src/server/sample-strength.json", import.meta.url), JSON.stringify({ rows }));
+console.log("strength", rows.filter((r) => r.noticed).length, "of", rows.length);
+
+// what the demo shows on a phone that cannot run it
+const recorded = {};
+for (const b of BUGS) {
+  const r = await lab.check({ [b.route]: b.code });
+  recorded[b.id] = { result: r, verdict: judge(r, lock) };
+}
+writeFileSync(new URL("public/recorded.json", import.meta.url), JSON.stringify(recorded));
 process.exit(0);

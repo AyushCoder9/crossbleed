@@ -2,6 +2,7 @@ import { audit, Refuse, route, teamAccess } from "@/server/api";
 import { type Result, saveResult } from "@/server/ci";
 import { asTeam } from "@/server/db";
 import runs from "@/server/sample-runs.json";
+import strength from "@/server/sample-strength.json";
 
 /** A project with a real history: these runs came from the real engine on the sample app. Only the dates are made up. */
 export const POST = route<{ id: string }>(async (_, { id }) => {
@@ -26,5 +27,11 @@ export const POST = route<{ id: string }>(async (_, { id }) => {
     );
     await saveResult(a.org, project, run.id, r.result as unknown as Result, at);
   }
+  await asTeam(a.org, (q) =>
+    q(
+      "insert into run (org_id, project_id, commit_sha, branch, tool, kind, status, result, started_at, finished_at) values ($1, $2, $3, 'main', 'sample', 'strength', 'finished', $4, now(), now())",
+      [a.org, project, runs.at(-1)!.sha, JSON.stringify(strength)],
+    ),
+  );
   return { id: project };
 });

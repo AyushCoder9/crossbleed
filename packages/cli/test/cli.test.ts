@@ -1,7 +1,9 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { buildFence } from "../src/fence.ts";
 
 /** The built tool against the sample app over real HTTP and a real Postgres. Needs CROSSBLEED_DATABASE_URL. */
 const live = Boolean(process.env.CROSSBLEED_DATABASE_URL);
@@ -16,6 +18,29 @@ const cross = (args: string[], env: Record<string, string> = {}) => {
   });
   return { code: r.status, out: r.stdout + r.stderr };
 };
+
+test("the app can reach this computer and nothing else", async () => {
+  const local = createServer((_, r) => r.end("ok")).listen(0, "127.0.0.1");
+  await new Promise((r) => local.once("listening", r));
+  const port = (local.address() as { port: number }).port;
+  const fence = await buildFence("node app.js", "local", []);
+  // GitHub's Linux runners and macOS must both be covered; elsewhere it says plainly that it is off
+  if (process.env.CI || process.platform === "darwin") expect(fence.note).toMatch(/^blocked/);
+  const go = (host: string, p: number) =>
+    new Promise<number | null>((done) => {
+      const c = fence.wrap(
+        `"${process.execPath}" -e 'const s=require("net").connect(${p},"${host}");s.setTimeout(3000,()=>process.exit(3));s.on("connect",()=>process.exit(0));s.on("error",()=>process.exit(3))'`,
+      );
+      spawn(c.file, c.args, { stdio: "ignore" }).on("close", done);
+    });
+  if (fence.on) {
+    expect(await go("127.0.0.1", port)).toBe(0);
+    expect(await go("1.1.1.1", 443)).toBe(3);
+  }
+  local.close();
+  expect((await buildFence("node app.js", "open", [])).on).toBe(false);
+  expect((await buildFence("docker run app", "local", [])).note).toContain("container");
+}, 30_000);
 
 describe.skipIf(!live)("crossbleed on the sample app", () => {
   beforeAll(() => {
@@ -80,6 +105,108 @@ describe.skipIf(!live)("crossbleed on the sample app", () => {
     writeFileSync(file, good);
     expect(lockedOut).toMatchObject({ code: 2, out: expect.stringContaining("proves nothing") });
   }, 90_000);
+
+  test("an app, a page or a database that fails halfway never looks closed", () => {
+    // the app stops after 40 requests
+    const gone = cross(["run"], { TILL_STOP_AFTER: "40" });
+    expect(gone).toMatchObject({ code: 2, out: expect.stringContaining("stopped during the check") });
+    // the database cuts every connection after 60 queries
+    const cut = cross(["run", "--json"], { TILL_CUT_AFTER: "60" });
+    if (cut.code !== 2) {
+      const r = JSON.parse(cut.out.slice(cut.out.indexOf("{")));
+      expect(r.notTested.length).toBeGreaterThan(10);
+      const unsure = new Set(r.notTested.map((g: { viewer: string; where: string }) => `${g.viewer}|${g.where}`));
+      expect(unsure.size + r.closed).toBeLessThanOrEqual(13 * 4);
+    }
+  }, 90_000);
+
+  test("a customer you already have can lend its shape, and none of its text", () => {
+    const file = join(dir, "crossbleed.yml");
+    const good = readFileSync(file, "utf8");
+    const sql = (q: string, db = "") => {
+      const url = new URL(process.env.CROSSBLEED_DATABASE_URL!);
+      if (db) url.pathname = `/${db}`;
+      return execFileSync(
+        process.execPath,
+        [
+          "-e",
+          `const pg=require("pg");const c=new pg.Client(${JSON.stringify(url.toString())});c.connect().then(()=>c.query(${JSON.stringify(q)})).then(()=>c.end())`,
+        ],
+        { cwd: resolve(import.meta.dirname, ".."), encoding: "utf8" },
+      );
+    };
+    const name = `shape_${Date.now().toString(36)}`;
+    sql(`create database ${name}`);
+    try {
+      const url = new URL(process.env.CROSSBLEED_DATABASE_URL!);
+      url.pathname = `/${name}`;
+      execFileSync(process.execPath, ["--import", "tsx", "src/server.ts", "migrate"], {
+        cwd: dir,
+        env: { ...process.env, DATABASE_URL: url.toString() },
+      });
+      sql(
+        "insert into shops (name) values ('Real Shop'); insert into customers (shop_id, name, email, phone) values (1, 'Real Person', 'real@person.example', '5550001'); insert into receipts (shop_id, customer_id, amount, card, note, refunded) values (1, 1, 5, '1', 'private note', true)",
+        name,
+      );
+      writeFileSync(file, good.replace("  prepare:", "  copy: { from: $SHAPE_URL, company: 1 }\n  prepare:"));
+      const r = cross(["run"], { SHAPE_URL: url.toString() });
+      expect(r.out).toContain("the shape of customer 1, from 3 tables");
+      expect(r.code).toBe(0);
+      const kept = readFileSync(join(dir, ".crossbleed/last.json"), "utf8");
+      for (const secret of ["Real Person", "real@person", "private note", url.password || "no-password"])
+        expect(kept).not.toContain(secret);
+      expect(cross(["run"], { SHAPE_URL: "" })).toMatchObject({ code: 2 });
+    } finally {
+      writeFileSync(file, good);
+      sql(`drop database ${name} with (force)`);
+    }
+  }, 90_000);
+
+  test("a run can be followed while it works, and a dead cloud changes nothing", async () => {
+    const heard: { path: string; method: string; body: Record<string, unknown> }[] = [];
+    const cloud = createServer(async (q, r) => {
+      let text = "";
+      for await (const part of q) text += part;
+      heard.push({ path: q.url!, method: q.method!, body: text ? JSON.parse(text) : {} });
+      r.setHeader("content-type", "application/json");
+      r.end(JSON.stringify(q.url!.startsWith("/token") ? { value: "id" } : { id: "run-1", token: "t", stored: true }));
+    }).listen(0, "127.0.0.1");
+    await new Promise((r) => cloud.once("listening", r));
+    const base = `http://127.0.0.1:${(cloud.address() as { port: number }).port}`;
+    const env = {
+      CROSSBLEED_URL: base,
+      CROSSBLEED_PROJECT: "p",
+      ACTIONS_ID_TOKEN_REQUEST_URL: `${base}/token?x=1`,
+      ACTIONS_ID_TOKEN_REQUEST_TOKEN: "x",
+    };
+    const later = (args: string[], more: Record<string, string>) =>
+      new Promise<{ code: number | null; out: string }>((done) => {
+        let out = "";
+        const c = spawn(process.execPath, [cli, ...args], {
+          cwd: dir,
+          env: { ...process.env, GITHUB_ACTIONS: "", ...more },
+        });
+        for (const s of [c.stdout, c.stderr])
+          s.on("data", (d) => {
+            out += d;
+          });
+        c.on("close", (code) => done({ code, out }));
+      });
+    try {
+      expect((await later(["run"], env)).out).toContain("Uploaded:");
+      const steps = heard.filter((h) => h.method === "PATCH").flatMap((h) => h.body.steps as { step: string }[]);
+      expect(steps.map((s) => s.step)).toContain("plant");
+      const sent = JSON.stringify(heard.find((h) => h.path.endsWith("/result"))!.body);
+      expect(sent).not.toMatch(/select |@example\.com/i);
+      heard.length = 0;
+      expect((await later(["run"], { ...env, TILL_BUG: "no-such-bug" })).code).toBe(2);
+      expect(heard.some((h) => typeof h.body.failed === "string")).toBe(true);
+    } finally {
+      cloud.close();
+      cloud.closeAllConnections();
+    }
+    expect((await later(["run"], env)).code).toBe(0);
+  }, 120_000);
 
   test("the report opens and holds no page contents", () => {
     cross(["run"], { TILL_BUG: "receipt" });

@@ -33,11 +33,15 @@ const THREATS = [
   ],
   [
     "Somebody steals an upload token",
-    "There is no long-lived secret. GitHub signs who is calling, and that is exchanged for a token that works for one run and 10 minutes.",
+    "There is no long-lived secret. GitHub signs who is calling, and that is exchanged for a token that works for one run and 10 minutes. It is renewed only while the run keeps reporting.",
   ],
   [
     "Another repository uploads to my project",
     "The workflow names the project, and the project keeps the first repository that used it. Both sides have to agree.",
+  ],
+  [
+    "Somebody sends made-up GitHub events",
+    "Each one must carry GitHub’s signature over the exact bytes, and is handled once.",
   ],
   [
     "One Crossbleed customer sees another",
@@ -49,7 +53,7 @@ const THREATS = [
   ],
   [
     "The app under test calls real services",
-    "Use the stand-in mail and webhook servers, and list routes that must never be called. Crossbleed does not block other outgoing connections, so give the test app test keys.",
+    "On GitHub’s Linux runners and on a Mac, the app can reach that computer and nothing else during a run. Elsewhere, or when the app runs in Docker, nothing is blocked and the run says so. Use test keys either way.",
   ],
   [
     "Hostile names in routes or columns",
@@ -64,6 +68,15 @@ const THREATS = [
     "Somebody with write access fakes a pass",
     "This is not prevented. The check runs their code. Crossbleed catches mistakes, not insiders.",
   ],
+];
+
+const VIKUNJA = [
+  ["Read any comment through a task of their own", "GHSA-mr3j-p26x-72x4 CVE-2026-33313", "open", "closed"],
+  ["Read any label that is in use, and who made it", "GHSA-hj5c-mhh2-g7jq CVE-2026-35596", "open", "closed"],
+  ["Empty the kanban board of any project", "GHSA-gg93-x632-9ccv CVE-2026-55065", "open", "closed"],
+  ["Reorder everybody’s projects by saving their own", "GHSA-fqwr-p5xj-xx36", "open", "closed"],
+  ["Change or delete any project’s webhook", "none found", "open", "closed"],
+  ["Use somebody else’s label or task in their own records", "none found", "open", "closed"],
 ];
 
 export default function Docs() {
@@ -107,6 +120,7 @@ export default function Docs() {
 database:
   url: postgres://postgres:postgres@127.0.0.1:5432/postgres
   prepare: npm run db:migrate
+  copy: { from: $DEV_DATABASE, company: 42 }   # optional, see below
 owner:
   company: organizations.id
   person: users.id
@@ -126,10 +140,23 @@ ids: { ref: orders.id }         # what an address parameter means
 body: { POST /orders: { customer_id: customers.id, note: text } }
 shared: [plans, countries]      # tables that belong to nobody
 skip: [sessions]                # tables to leave empty
-never_call: ["POST /billing/charge"]`}</Code>
+never_call: ["POST /billing/charge"]
+network: local                  # the app reaches this computer only; open switches that off
+allow_network: [auth.example.com]   # Linux only`}</Code>
             <p>
               People may belong to one company or to many. Tables without foreign keys are matched by column names, and{" "}
               <code>links</code> corrects a wrong guess.
+            </p>
+            <h3>Copy a customer you already have</h3>
+            <p>
+              Some apps refuse made-up rows. Point <code>database.copy</code> at one test customer and the planted
+              companies take its shape: states, switches, and which fields are empty. Names, emails, notes and numbers
+              are never copied, unless you list a column under <code>keep</code>. The connection is read-only.
+            </p>
+            <h3>When a path is not tested</h3>
+            <p>
+              Open <code>.crossbleed/report.html</code>. For each path it shows what the app answered to its own member,
+              which usually names the field to add under <code>body</code>, <code>values</code> or <code>fixed</code>.
             </p>
           </section>
           <section id="checks">
@@ -150,8 +177,9 @@ never_call: ["POST /billing/charge"]`}</Code>
             <h3>Witness</h3>
             <p>
               A trigger on each test table records every change. A stranger tries each write with somebody else’s number
-              in the address, then in the body. The verdict comes from the changed rows, whatever the app replied. Each
-              try is undone.
+              in the address, then as a child of their own record (my task, your comment), then in the body. The verdict
+              comes from the changed rows, whatever the app replied. A change to somebody else’s row must happen twice,
+              with quiet in between, so a slow background job is not blamed on the wrong request. Each try is undone.
             </p>
             <h3>Rush</h3>
             <p>
@@ -187,6 +215,12 @@ admin      | other company | read | company.name   | GET /invites  | known until
               The settings page of each project has a ready workflow for GitHub Actions. Without an account, leave out
               the two <code>CROSSBLEED_</code> lines about the cloud and the check works the same: it comments on the
               pull request, adds annotations and blocks the merge through its exit code.
+            </p>
+            <h3>What the cloud adds</h3>
+            <p>
+              You can follow a run while it works. The default branch gets a history you can scrub through, a page for
+              every opening, an access map for any past date, the results of <code>strength</code>, and signed evidence.
+              Page names, column names and verdicts are uploaded. Replies, values and queries never are.
             </p>
           </section>
           <section id="commands">
@@ -274,11 +308,53 @@ ai:
               <strong>Missed:</strong> a refusal that says “exists, but not yours”, which gives away only that a number
               is used, and a leak that happens once in 2,000 loads.
             </p>
+            <h3>Flaws in a real app</h3>
             <p>
-              <strong>Real apps:</strong> it runs on Miniflux (44 paths closed, no openings) and Vikunja (77 closed, 260
-              not tested). On Miniflux it noticed 12 of 24 safety rules being switched off. The other 12 are blind
-              spots, or have a second rule behind them that still protects the page. They have not been checked one by
-              one.
+              <a href="https://github.com/go-vikunja/vikunja">Vikunja</a> is an open-source to-do app written in Go.
+              Crossbleed ran on version 2.1.0, which has published flaws, and on 2.9.1, where they are fixed. The only
+              changes between the two runs were the version and the example customer.
+            </p>
+            <Scroll>
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">What any signed-in person could do</th>
+                    <th scope="col">Advisory</th>
+                    <th scope="col">2.1.0</th>
+                    <th scope="col">2.9.1</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {VIKUNJA.map(([what, id, before, after]) => (
+                    <tr key={what}>
+                      <th scope="row">{what}</th>
+                      <td>
+                        {id.startsWith("GHSA") ? (
+                          <a href={`https://github.com/go-vikunja/vikunja/security/advisories/${id.split(" ")[0]}`}>
+                            {id.split(" ")[1] ?? id}
+                          </a>
+                        ) : (
+                          id
+                        )}
+                      </td>
+                      <td>{before}</td>
+                      <td>{after}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Scroll>
+            <p>
+              This version was chosen because its flaws were known, so it shows what Crossbleed can find and not how
+              often it finds things. Two published flaws of the same kind were not caught there: a task attachment read
+              needs a file on disk, and a kanban move had no case where the owner’s own request changes a row. Both are
+              listed as not tested. The one path that is open in 2.9.1, adding anybody to your team by username, is how
+              the app is meant to work.
+            </p>
+            <p>
+              About 170 checks on Vikunja 2.9.1 could not run, mostly file uploads, admin pages and features that are
+              switched off. On Miniflux, 44 paths were closed, none were open and 4 were not tested. It noticed 12 of 24
+              safety rules being switched off there. The other 12 are blind spots, or have a second rule behind them.
             </p>
           </section>
           <section id="limits">

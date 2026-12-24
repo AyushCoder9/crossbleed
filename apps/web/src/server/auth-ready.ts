@@ -1,4 +1,4 @@
 import "server-only";
 
-export { whoami } from "./auth";
+export { hasGitHub, whoami } from "./auth";
 export { cloudReady } from "./db";

@@ -38,7 +38,13 @@ export const auth = betterAuth({
     customRules: { "/sign-in/anonymous": { window: 600, max: 40 } },
   },
   plugins: [
-    anonymous({ emailDomainName: "guest.crossbleed.invalid", disableDeleteAnonymousUser: true }),
+    anonymous({
+      emailDomainName: "guest.crossbleed.invalid",
+      disableDeleteAnonymousUser: true,
+      onLinkAccount: async ({ anonymousUser, newUser }) => {
+        await ask("select app.move_guest($1, $2)", [anonymousUser.user.id, newUser.user.id]);
+      },
+    }),
     passkey({ rpName: "Crossbleed", rpID: new URL(SITE).hostname, origin: SITE }),
     nextCookies(),
   ],

@@ -34,6 +34,10 @@ export interface PlantOptions {
   fixed?: Record<string, unknown>;
   /** Tables to leave empty. */
   skip?: string[];
+  /** Rows of a real test customer. Planted rows take their shape: states, switches and what is empty, never their text. */
+  like?: Map<string, Record<string, unknown>[]>;
+  /** "orders.channel": columns whose text is copied from that customer as it is. */
+  keep?: string[];
 }
 
 const hash = (...parts: (string | number)[]) => {
@@ -265,6 +269,7 @@ export class World {
       const b = this.value(t, c, company, slot, 1);
       if (b !== a) worlds[c.name] = [a, b];
     }
+    this.takeShape(t, slot, linked, fixed, values, worlds);
     const names = Object.keys(values);
     const { rows } = await db.query(
       names.length
@@ -275,6 +280,38 @@ export class World {
     const saved = rows[0] as Record<string, unknown> | undefined;
     if (!saved) return null;
     return { table: t.name, company, slot, key: t.key.map((k) => saved[k]), worlds, values: { ...saved, ...values } };
+  }
+
+  /** Copies what makes a row acceptable to the app, and nothing that could name a person. */
+  private takeShape(
+    t: Table,
+    slot: number,
+    linked: Set<string>,
+    fixed: Record<string, unknown>,
+    values: Record<string, unknown>,
+    worlds: Record<string, [unknown, unknown]>,
+  ) {
+    const rows = this.options.like?.get(t.name);
+    if (!rows?.length) return;
+    const from = rows[slot % rows.length];
+    for (const c of t.columns) {
+      const name = `${t.name}.${c.name}`;
+      if (c.generated || t.key.includes(c.name) || name in fixed || !(c.name in from)) continue;
+      const v = from[c.name];
+      const none = v === null || Number(v) === 0; // many apps write 0 for "no such record"
+      const simple = typeof v === "number" || (typeof v === "string" && /^[\w.-]{1,32}$/.test(v));
+      const settled = linked.has(c.name)
+        ? none
+        : v === null ||
+          this.options.keep?.includes(name) ||
+          c.choices !== null ||
+          c.base === "bool" ||
+          (c.base in WHOLE && Number(v) === 0) ||
+          (CODE.test(c.name) && simple && !t.unique.some((u) => u.includes(c.name)));
+      if (!settled || (v === null && c.notNull)) continue;
+      values[c.name] = v !== null && /^jsonb?$/.test(c.base) ? JSON.stringify(v) : v;
+      delete worlds[c.name];
+    }
   }
 
   /** What can be redrawn: one entry per other company and column, plus "one more row". */

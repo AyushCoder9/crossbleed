@@ -18,7 +18,7 @@ async function send(path: string, method: string, body?: unknown) {
 }
 const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function SignIn({ github, next }: { github: boolean; next: string }) {
+export function SignIn({ github, next, guest }: { github: boolean; next: string; guest: boolean }) {
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const go = async (how: () => Promise<{ error?: { message?: string } | null } | undefined>) => {
@@ -48,17 +48,17 @@ export function SignIn({ github, next }: { github: boolean; next: string }) {
           type="button"
           className={`btn ${github ? "ghost" : ""}`}
           disabled={busy}
-          onClick={() => go(() => auth.signIn.anonymous())}
+          onClick={() => (guest ? (location.href = next) : go(() => auth.signIn.anonymous()))}
         >
-          Start as a guest
+          {guest ? "Carry on as a guest" : "Start as a guest"}
         </button>
         <button type="button" className="btn ghost" disabled={busy} onClick={() => go(() => auth.signIn.passkey())}>
           Use my passkey
         </button>
       </div>
       <p className="quiet">
-        A guest account lives in this browser. Add a passkey once you are in, and you can come back from any of your
-        devices.
+        A guest account lives in this browser. Add a passkey {github ? "or continue with GitHub " : ""}later, and your
+        teams come with you.
       </p>
       {problem ? (
         <p className="miss" role="alert">
@@ -68,11 +68,20 @@ export function SignIn({ github, next }: { github: boolean; next: string }) {
     </div>
   );
 }
-export function Account({ name, guest }: { name: string; guest: boolean }) {
+export function Account({ name, guest, github }: { name: string; guest: boolean; github: boolean }) {
   const [said, setSaid] = useState("");
   return (
     <div className="row">
       <span className="quiet">{guest ? "Guest account" : name}</span>
+      {guest && github ? (
+        <button
+          type="button"
+          className="link"
+          onClick={() => auth.signIn.social({ provider: "github", callbackURL: "/app" })}
+        >
+          Continue with GitHub
+        </button>
+      ) : null}
       <button
         type="button"
         className="link"

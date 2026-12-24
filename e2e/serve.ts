@@ -31,4 +31,5 @@ run(["node_modules/next/dist/bin/next", "start", "--port", "4630", "--hostname",
   BETTER_AUTH_SECRET: "e".repeat(40),
   RUN_TOKEN_SECRET: "f".repeat(40),
   EVIDENCE_SEED: "03".repeat(32),
+  GITHUB_WEBHOOK_SECRET: "g".repeat(40),
 });

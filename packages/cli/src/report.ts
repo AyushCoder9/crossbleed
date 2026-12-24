@@ -175,7 +175,7 @@ export function page(s: Saved): string {
   }
 ${v.lost.length ? `<h2>Owners who lost access</h2>${v.lost.map((l) => `<p>${html(l.viewer)} can no longer ${html(l.can)} ${html(l.what)} through <code>${html(l.where)}</code></p>`).join("")}` : ""}
 <h2>Near misses</h2>${s.result.nearMisses.length ? s.result.nearMisses.map((n) => `<details><summary><code>${html(n.where)}</code> was handed rows of companies ${html(n.companies.join(", "))}</summary><p><code>${html(n.sql)}</code></p></details>`).join("") : "<p>None.</p>"}
-<h2>Not tested</h2>${s.result.gaps.length ? s.result.gaps.map((g) => `<p><code>${html(g.where)}</code> as ${html(g.viewer)}: ${html(g.reason)}</p>`).join("") : "<p>Everything in the API description was tested.</p>"}
+<h2>Not tested</h2>${s.result.gaps.length ? s.result.gaps.map((g) => `<p><code>${html(g.where)}</code> as ${html(g.viewer)}: ${html(g.reason)}${g.reply ? `<br><small>the app answered <code>${html(g.reply)}</code></small>` : ""}</p>`).join("") : "<p>Everything in the API description was tested.</p>"}
 <h2>Who can reach what</h2><div class="scroll"><table><thead><tr><th>Page</th><th>Own company</th><th>Other companies</th></tr></thead><tbody>${map.join("")}</tbody></table></div></main></html>`;
 }
 

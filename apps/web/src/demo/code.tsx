@@ -92,8 +92,9 @@ export function Code() {
         <Findings />
         {clean ? (
           <p className="challenge">
-            <strong>Crossbleed found nothing in your code.</strong> If you know it leaks, you beat it. Keep that code: a
-            real miss belongs in the benchmark.
+            <strong>Crossbleed found nothing in your code.</strong> If you know it leaks, you beat it. Copy your code
+            and <a href="https://github.com/AyushCoder9/crossbleed/issues/new?template=missed-leak.yml">send it in</a>.
+            A real miss joins the benchmark.
           </p>
         ) : null}
       </div>

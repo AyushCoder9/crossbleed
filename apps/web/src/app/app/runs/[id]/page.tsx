@@ -1,6 +1,7 @@
 import { type Finding, sentence } from "@crossbleed/core";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Frame, need, when } from "@/cloud/frame";
+import { Live } from "@/cloud/live";
 import { AccessMap } from "@/demo/map";
 import { idOf, projectAccess, Refuse } from "@/server/api";
 import { ask } from "@/server/db";
@@ -8,7 +9,11 @@ import { Valve } from "@/ui/valve";
 
 interface Run {
   project_id: string;
+  kind: string;
   status: string;
+  steps: { step: string; detail: string; at: string }[] | null;
+  heard_at: Date | null;
+  problem: string | null;
   commit_sha: string;
   branch: string;
   pull_request: number | null;
@@ -36,6 +41,36 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     `/app/runs/${id}`,
   );
   if (!run) notFound();
+  if (run.kind === "strength" && run.status === "finished") redirect(`/app/p/${run.project_id}?tab=strength`);
+  const silent =
+    run.status === "running" && Date.now() - new Date(run.heard_at ?? run.started_at).getTime() > 15 * 60_000;
+  if (run.status !== "finished")
+    return (
+      <Frame
+        title={run.status === "failed" ? "The check could not run" : silent ? "This run went quiet" : "Running"}
+        back={{ href: `/app/p/${run.project_id}`, label: "Back to the project" }}
+      >
+        {run.status === "running" && !silent ? <Live /> : null}
+        <p>
+          <code>{run.commit_sha?.slice(0, 12)}</code> on{" "}
+          {run.pull_request ? `pull request ${run.pull_request}` : run.branch}, started {when(run.started_at)}.{" "}
+          {run.status === "failed" ? (
+            <strong className="miss">{run.problem}</strong>
+          ) : silent ? (
+            "Nothing was heard for 15 minutes, so the job was probably cancelled. Nothing was proven."
+          ) : (
+            "This page updates by itself."
+          )}
+        </p>
+        <ol className="steps" aria-live="polite">
+          {(run.steps ?? []).map((s, i) => (
+            <li key={s.at + s.step + i}>
+              <strong>{s.step}</strong> <span className="quiet">{s.detail}</span>
+            </li>
+          ))}
+        </ol>
+      </Frame>
+    );
   const r = run.result;
   const open =
     r?.findings.filter(
@@ -44,11 +79,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   return (
     <Frame
       title={
-        run.status === "running"
-          ? "Running"
-          : run.pass
-            ? "No new path between customers"
-            : `${run.open_count} open ${run.open_count === 1 ? "path" : "paths"}`
+        run.pass ? "No new path between customers" : `${run.open_count} open ${run.open_count === 1 ? "path" : "paths"}`
       }
       back={{ href: `/app/p/${run.project_id}`, label: "Back to the project" }}
     >
@@ -64,11 +95,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         </span>
       </p>
       {!r ? (
-        <p>
-          {run.status === "running"
-            ? "Results arrive when the job finishes."
-            : "The full result is older than 90 days and was deleted. The history of openings is kept."}
-        </p>
+        <p>The full result is older than 90 days and was deleted. The history of openings is kept.</p>
       ) : (
         <>
           {open.length ? (

@@ -73,7 +73,7 @@ function Item({ f, first }: { f: Judged; first: boolean }) {
           ) : null}
         </dl>
       ) : null}
-      <div className="row">
+      <div className="row" hidden={b.phase === "recorded"}>
         <button
           type="button"
           className="btn ghost small"

@@ -1,7 +1,7 @@
 import "@/app/demo/demo.css";
 import { notFound, redirect } from "next/navigation";
 import { Refuse } from "@/server/api";
-import { cloudReady, whoami } from "@/server/auth-ready";
+import { cloudReady, hasGitHub, whoami } from "@/server/auth-ready";
 import { Header } from "@/ui/header";
 import { Account } from "./client";
 
@@ -25,7 +25,7 @@ export async function Frame({
             <h1>{title}</h1>
           </div>
           {me ? (
-            <Account name={me.name} guest={me.guest} />
+            <Account name={me.name} guest={me.guest} github={hasGitHub} />
           ) : (
             <a className="btn ghost small" href="/sign-in">
               Sign in

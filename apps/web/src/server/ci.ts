@@ -23,7 +23,8 @@ const claims = z.object({
 });
 
 /** GitHub signs who is calling. There is no long-lived secret for anybody to steal. */
-export async function startRun(authorization: string | null, project: string, tool: string) {
+export type Kind = "check" | "strength";
+export async function startRun(authorization: string | null, project: string, tool: string, kind: Kind = "check") {
   const token = /^Bearer (.+)$/.exec(authorization ?? "")?.[1];
   if (!token) throw new Refuse(401, "Send GitHub's identity token");
   const { payload } = await jwtVerify(token, keys, {
@@ -33,10 +34,10 @@ export async function startRun(authorization: string | null, project: string, to
   }).catch(() => {
     throw new Refuse(401, "GitHub's identity token was not accepted");
   });
-  return openRun(claims.parse(payload), project, tool);
+  return openRun(claims.parse(payload), project, tool, kind);
 }
 /** Split from the signature check so tests can call it with made-up claims. */
-export async function openRun(c: z.infer<typeof claims>, project: string, tool: string) {
+export async function openRun(c: z.infer<typeof claims>, project: string, tool: string, kind: Kind = "check") {
   const [p] = await ask<{ org_id: string; repo_id: number | null }>(
     "select org_id, repo_id from app.find_project($1)",
     [idOf(project)],
@@ -54,19 +55,66 @@ export async function openRun(c: z.infer<typeof claims>, project: string, tool: 
       if (!bound.length) throw new Refuse(409, "Another repository claimed this project a moment ago");
     }
     const [r] = await q<{ id: string }>(
-      "insert into run (org_id, project_id, commit_sha, branch, pull_request, tool) values ($1, $2, $3, $4, $5, $6) returning id",
-      [p.org_id, project, c.sha, c.head_ref || c.ref.replace("refs/heads/", ""), pr ? Number(pr) : null, tool],
+      "insert into run (org_id, project_id, commit_sha, branch, pull_request, tool, kind, heard_at) values ($1, $2, $3, $4, $5, $6, $7, now()) returning id",
+      [p.org_id, project, c.sha, c.head_ref || c.ref.replace("refs/heads/", ""), pr ? Number(pr) : null, tool, kind],
     );
     return r.id;
   });
-  const upload = await new SignJWT({ org: p.org_id, project })
+  return { id, token: await runToken(p.org_id, project, id) };
+}
+const runToken = (org: string, project: string, run: string) =>
+  new SignJWT({ org, project })
     .setProtectedHeader({ alg: "HS256" })
-    .setSubject(id)
+    .setSubject(run)
     .setAudience("run")
     .setIssuedAt()
     .setExpirationTime("10m")
     .sign(secret());
-  return { id, token: upload };
+async function readRunToken(authorization: string | null, run: string) {
+  const token = /^Bearer (.+)$/.exec(authorization ?? "")?.[1];
+  if (!token) throw new Refuse(401, "Send the run's token");
+  const { payload } = await jwtVerify(token, secret(), {
+    audience: "run",
+    subject: idOf(run),
+    algorithms: ["HS256"],
+  }).catch(() => {
+    throw new Refuse(401, "This token is for another run, or it has expired");
+  });
+  return { org: String(payload.org), project: String(payload.project) };
+}
+
+export const Progress = z.object({
+  steps: z
+    .array(z.object({ step: z.string().max(20), detail: z.string().max(200), at: z.iso.datetime() }))
+    .max(40)
+    .default([]),
+  failed: z.string().max(300).optional(),
+});
+/** A sign of life. The answer holds a fresh token, so only a run that is still talking keeps its access. */
+export async function progressRun(authorization: string | null, run: string, p: z.infer<typeof Progress>) {
+  const { org, project } = await readRunToken(authorization, run);
+  const [r] = await asTeam(org, (q) =>
+    q<{ id: string }>(
+      "update run set steps = $2, heard_at = now(), problem = $3, status = case when $3::text is null then status else 'failed' end, finished_at = case when $3::text is null then finished_at else now() end where id = $1 and status = 'running' returning id",
+      [run, JSON.stringify(p.steps), p.failed ?? null],
+    ),
+  );
+  if (!r) throw new Refuse(409, "This run has already ended");
+  return { token: await runToken(org, project, run) };
+}
+
+export const StrengthRows = z.object({
+  rows: z.array(z.object({ rule: z.string().max(300), noticed: z.boolean(), by: z.string().max(300) })).max(2000),
+});
+export async function finishStrength(authorization: string | null, run: string, r: z.infer<typeof StrengthRows>) {
+  const { org } = await readRunToken(authorization, run);
+  const [saved] = await asTeam(org, (q) =>
+    q(
+      "update run set status = 'finished', finished_at = now(), result = $2 where id = $1 and status = 'running' and kind = 'strength' returning id",
+      [run, JSON.stringify(r)],
+    ),
+  );
+  return { stored: Boolean(saved) };
 }
 
 const short = z.string().max(300);
@@ -118,17 +166,7 @@ const blocking = (r: Result) =>
     .length;
 
 export async function finishRun(authorization: string | null, run: string, r: Result) {
-  const token = /^Bearer (.+)$/.exec(authorization ?? "")?.[1];
-  if (!token) throw new Refuse(401, "Send the run's token");
-  const { payload } = await jwtVerify(token, secret(), {
-    audience: "run",
-    subject: idOf(run),
-    algorithms: ["HS256"],
-  }).catch(() => {
-    throw new Refuse(401, "This token is for another run, or it has expired");
-  });
-  const org = String(payload.org);
-  const project = String(payload.project);
+  const { org, project } = await readRunToken(authorization, run);
   try {
     readLock(r.lock);
   } catch (e) {
@@ -146,7 +184,7 @@ export function saveResult(org: string, project: string, run: string, r: Result,
   return asTeam(org, async (q) => {
     const { lock: _, ...kept } = r;
     const [saved] = await q<{ branch: string; pull_request: number | null }>(
-      "update run set status = 'finished', finished_at = $8, pass = $2, open_count = $3, closed_count = $4, gap_count = $5, requests = $6, result = $7 where id = $1 and status = 'running' returning branch, pull_request",
+      "update run set status = 'finished', finished_at = $8, pass = $2, open_count = $3, closed_count = $4, gap_count = $5, requests = $6, result = $7 where id = $1 and status = 'running' and kind = 'check' returning branch, pull_request",
       [run, r.pass, open, r.closed, r.gaps.length, r.requests, JSON.stringify(kept), at],
     );
     if (!saved) return { stored: false }; // sent twice, stored once

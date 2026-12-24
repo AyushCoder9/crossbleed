@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import type { Flags } from "./commands.ts";
+import { VERSION } from "./version.ts";
 
 const TOOLS = [
   {
@@ -65,7 +66,7 @@ export async function serve(flags: Flags): Promise<number> {
       ok({
         protocolVersion: m.params?.protocolVersion ?? "2025-06-18",
         capabilities: { tools: {} },
-        serverInfo: { name: "crossbleed", version: "0.1.0" },
+        serverInfo: { name: "crossbleed", version: VERSION },
       });
     else if (m.method === "ping") ok({});
     else if (m.method === "tools/list") ok({ tools: TOOLS.map(({ args: _, ...t }) => t) });

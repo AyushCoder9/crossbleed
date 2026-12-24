@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { SignJWT } from "jose";
 import pg from "pg";
@@ -46,6 +46,7 @@ describe.skipIf(!owner)("cloud", () => {
   let admin: pg.Client;
   let ci: typeof import("../src/server/ci");
   let db: typeof import("../src/server/db");
+  let hub: typeof import("../src/server/github");
   const teams: { org: string; project: string }[] = [];
 
   beforeAll(async () => {
@@ -66,6 +67,7 @@ describe.skipIf(!owner)("cloud", () => {
       RUN_TOKEN_SECRET: "x".repeat(40),
       BETTER_AUTH_SECRET: "y".repeat(40),
       SITE_URL: "http://localhost:4610",
+      GITHUB_WEBHOOK_SECRET: "w".repeat(40),
     });
     admin = new pg.Client({ connectionString: owner });
     await admin.connect();
@@ -81,7 +83,11 @@ describe.skipIf(!owner)("cloud", () => {
         .rows[0].id;
       teams.push({ org, project });
     }
-    [ci, db] = await Promise.all([import("../src/server/ci"), import("../src/server/db")]);
+    [ci, db, hub] = await Promise.all([
+      import("../src/server/ci"),
+      import("../src/server/db"),
+      import("../src/server/github"),
+    ]);
   }, 30_000);
   afterAll(async () => {
     await admin?.end();
@@ -180,5 +186,71 @@ describe.skipIf(!owner)("cloud", () => {
     await go({}, result());
     expect(await openings()).toEqual([{ state: "closed" }]);
     expect(await lines()).toEqual([]);
+  });
+
+  test("a run reports its steps, renews its token, and cannot come back after it failed", async () => {
+    const { org, project } = teams[1];
+    const r = await ci.openRun(run(), project, "test");
+    const step = { step: "plant", detail: "5 companies", at: new Date().toISOString() };
+    const next = await ci.progressRun(`Bearer ${r.token}`, r.id, { steps: [step] });
+    await ci.progressRun(`Bearer ${next.token}`, r.id, { steps: [step], failed: "The app stopped" });
+    const [row] = await db.asTeam(org, (q) => q("select status, steps, problem from run where id = $1", [r.id]));
+    expect(row).toEqual({ status: "failed", steps: [step], problem: "The app stopped" });
+    await expect(ci.progressRun(`Bearer ${next.token}`, r.id, { steps: [] })).rejects.toMatchObject({ status: 409 });
+    expect(await ci.finishRun(`Bearer ${next.token}`, r.id, result())).toEqual({ stored: false });
+  });
+  test("a strength test is kept apart from the checks", async () => {
+    const { org, project } = teams[1];
+    const before = await db.asTeam(org, (q) => q("select fact, state from opening"));
+    const s = await ci.openRun(run(), project, "test", "strength");
+    expect(await ci.finishRun(`Bearer ${s.token}`, s.id, result([finding()]))).toEqual({ stored: false });
+    const rows = [{ rule: "shop_id = $1", noticed: true, by: "mark on GET /x" }];
+    expect(await ci.finishStrength(`Bearer ${s.token}`, s.id, { rows })).toEqual({ stored: true });
+    const check = await ci.openRun(run(), project, "test");
+    expect(await ci.finishStrength(`Bearer ${check.token}`, check.id, { rows })).toEqual({ stored: false });
+    expect(await db.asTeam(org, (q) => q("select fact, state from opening"))).toEqual(before);
+  });
+  test("a GitHub event needs the right signature, and is handled once", async () => {
+    const body = Buffer.from(
+      JSON.stringify({ action: "renamed", repository: { id: 77, full_name: "asha/till-renamed" } }),
+    );
+    const send = (id: string, key = "w".repeat(40), b = body) =>
+      hub.githubEvent(
+        new Headers({
+          "x-hub-signature-256": `sha256=${createHmac("sha256", key).update(b).digest("hex")}`,
+          "x-github-delivery": id,
+          "x-github-event": "repository",
+        }),
+        b,
+      );
+    await expect(send("d0", "wrong")).rejects.toMatchObject({ status: 401 });
+    await expect(hub.githubEvent(new Headers(), body)).rejects.toMatchObject({ status: 401 });
+    expect(await send("d1")).toEqual({ fresh: true });
+    const names = async () =>
+      (await admin.query("select repo from project where repo_id = 77")).rows.map((r) => r.repo as string);
+    expect(new Set(await names())).toEqual(new Set(["asha/till-renamed"]));
+    await admin.query("update project set repo = 'later' where repo_id = 77");
+    expect(await send("d1")).toEqual({ fresh: false });
+    expect(new Set(await names())).toEqual(new Set(["later"]));
+  });
+  test("a guest who signs in brings their teams along, and nobody else can be moved", async () => {
+    const [guest, person, other] = [randomUUID(), randomUUID(), randomUUID()];
+    for (const [id, anonymous] of [
+      [guest, true],
+      [person, false],
+      [other, false],
+    ])
+      await admin.query(`insert into "user" (id, name, email, "isAnonymous") values ($1, 'x', $2, $3)`, [
+        id,
+        `${id}@example.com`,
+        anonymous,
+      ]);
+    const team = (await admin.query("select app.new_team('guest team', $1) as id", [guest])).rows[0].id;
+    const role = async (who: string) =>
+      (await db.ask<{ role: string | null }>("select app.role_in($1, $2) as role", [team, who]))[0].role;
+    await admin.query("insert into member (org_id, user_id, role) values ($1, $2, 'auditor')", [team, person]);
+    expect(await db.ask("select app.move_guest($1, $2) as n", [person, other])).toEqual([{ n: 0 }]);
+    expect(await db.ask("select app.move_guest($1, $2) as n", [guest, person])).toEqual([{ n: 1 }]);
+    expect([await role(guest), await role(person), await role(other)]).toEqual([null, "owner", null]);
   });
 });

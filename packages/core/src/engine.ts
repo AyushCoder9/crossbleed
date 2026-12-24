@@ -40,11 +40,13 @@ export interface RunOptions {
   repeats?: number;
   /** How long to keep watching the database after a write, for background jobs. */
   settleMs?: number;
+  /** How long the database must stay still before an attempt on somebody else's row is repeated. */
+  quietMs?: number;
   /** Fixed values for request fields, by name. */
   values?: Record<string, unknown>;
   random?: () => number;
   onStep?: (step: string, detail: string) => void;
-  only?: Partial<Record<"swap" | "witness" | "rush", boolean>>;
+  only?: Partial<Record<"mark" | "swap" | "witness" | "rush", boolean>>;
 }
 
 const HOME = 1; // the company whose people do the looking
@@ -64,6 +66,8 @@ interface Look {
   route: Route;
   request: AppRequest;
   target: number;
+  /** Own parent, somebody else's child */
+  mixed?: boolean;
   base?: Reply;
 }
 
@@ -91,9 +95,10 @@ export class Engine {
     };
     const looks = this.looks();
     const kept = new Map<Look, Parts[]>();
-    await timed("mark", `${looks.length} pages, each as somebody who should not see everything`, () =>
-      this.markPass(looks, kept),
-    );
+    if (this.o.only?.mark !== false)
+      await timed("mark", `${looks.length} pages, each as somebody who should not see everything`, () =>
+        this.markPass(looks, kept),
+      );
     if (this.o.only?.swap !== false)
       await timed("swap", "everybody else's data changes, your page should not", () => this.swapPass(looks, kept));
     if (this.o.only?.witness !== false)
@@ -103,11 +108,13 @@ export class Engine {
     const open = new Set(
       [...this.findings.values()].filter((f) => f.whose === "other company").map((f) => `${f.viewer}|${f.where}`),
     );
+    // a path that any check could not judge is not proven closed
+    const unsure = new Set([...this.gaps.values()].map((g) => `${g.viewer}|${g.where}`));
     return {
       findings: [...this.findings.values()].sort((a, b) => factId(a).localeCompare(factId(b))),
       gaps: [...this.gaps.values()],
       nearMisses: [...this.near.values()],
-      closed: [...this.tested].filter((t) => !open.has(t)).length,
+      closed: [...this.tested].filter((t) => !open.has(t) && !unsure.has(t)).length,
       requests: this.requests,
       gotIn: [...this.gotIn],
       rush: this.rushed,
@@ -135,23 +142,28 @@ export class Engine {
     if (!this.findings.has(id))
       this.findings.set(id, { ...fact, id: findingName(fact), outsider: this.outsider(v), evidence });
   }
-  private gap(viewer: Viewer, route: Route, check: Gap["check"], reason: string, blocked = true) {
+  private gap(viewer: Viewer, route: Route, check: Gap["check"], reason: string, blocked = true, reply?: string) {
     this.gaps.set(`${viewer.role}|${routeId(route)}|${check}`, {
       viewer: viewer.role,
       where: routeId(route),
       check,
       reason,
       blocked,
+      reply,
     });
   }
   private readonly viewersHere = () => this.o.viewers.filter((v) => v.company === HOME || v.company === 0);
 
-  /** Fills :id with the ID of a record that belongs to the given company. */
-  private request(route: Route, company: number, slot = 0): AppRequest | null {
+  /**
+   * Fills :id with the ID of a record that belongs to the given company. With `last`, only the last ID does:
+   * my task, your comment. Apps often check the first and trust the second.
+   */
+  private request(route: Route, company: number, slot = 0, last = company): AppRequest | null {
     let path = route.path;
-    for (const [name, ref] of Object.entries(route.ids)) {
+    const names = Object.entries(route.ids);
+    for (const [i, [name, ref]] of names.entries()) {
       const dot = ref.lastIndexOf(".");
-      const rows = this.o.world.rowsOf(ref.slice(0, dot), company);
+      const rows = this.o.world.rowsOf(ref.slice(0, dot), i === names.length - 1 ? last : company);
       const rowsOrShared = rows.length ? rows : this.o.world.rowsOf(ref.slice(0, dot), 0);
       const row = rowsOrShared[slot % Math.max(1, rowsOrShared.length)];
       if (!row) return null;
@@ -175,6 +187,8 @@ export class Engine {
           if (request) looks.push({ viewer, route, request, target });
           else this.gap(viewer, route, "mark", "no record to ask for: this parameter could not be matched to a table");
         }
+        const mixed = nested(route) && this.request(route, HOME, 0, HOME + 1);
+        if (mixed) looks.push({ viewer, route, request: mixed, target: HOME + 1, mixed: true });
       }
     }
     return looks;
@@ -188,7 +202,7 @@ export class Engine {
     const primed = new Set<string>();
     for (const look of looks) {
       // the owner opens the page first, so a cache that forgets whose page it kept will hand it to the stranger
-      if (look.target !== HOME && !primed.has(look.request.path)) {
+      if (look.target !== HOME && !look.mixed && !primed.has(look.request.path)) {
         primed.add(look.request.path);
         const owner = this.o.viewers.find((v) => v.company === look.target && !v.outsider);
         if (owner) await this.call(owner, look.request);
@@ -220,6 +234,7 @@ export class Engine {
           "mark",
           `no member could open it either (status ${look.base?.status})`,
           (look.base?.status ?? 0) === 0 || look.base!.status >= 500,
+          look.base && textOf(look.base.body).slice(0, 300),
         );
       else if (look.base?.status === 0 || (look.base?.status ?? 0) >= 500)
         this.gap(look.viewer, look.route, "mark", `the app failed with status ${look.base?.status}`);
@@ -405,7 +420,8 @@ export class Engine {
 
   // ---- 3. witness: what was really written?
 
-  private bodyFor(route: Route, viewer: Viewer, victim: number | null, slot: number) {
+  /** With `only`, just that field points at the victim. */
+  private bodyFor(route: Route, viewer: Viewer, victim: number | null, slot: number, only?: string) {
     if (!route.body) return undefined;
     const out: Record<string, unknown> = {};
     for (const [k, kind] of Object.entries(route.body)) {
@@ -418,8 +434,13 @@ export class Engine {
         // "users.id#1" means the second planted person
         const [ref, nth] = kind.split("#");
         const dot = ref.lastIndexOf(".");
-        const row = this.o.world.rowsOf(ref.slice(0, dot), victim ?? HOME)[Number(nth ?? 0)];
-        out[k] = row?.values[ref.slice(dot + 1)];
+        const row = this.o.world.rowsOf(ref.slice(0, dot), only && only !== k ? HOME : (victim ?? HOME))[
+          Number(nth ?? 0)
+        ];
+        const v = row?.values[ref.slice(dot + 1)];
+        // drivers hand 64-bit numbers over as text, and a strict app refuses "1" where it expects 1
+        const whole = this.o.world.table(ref.slice(0, dot)).columns.find((c) => c.name === ref.slice(dot + 1))?.base;
+        out[k] = whole === "int8" && Number.isSafeInteger(Number(v)) ? Number(v) : v;
       }
     }
     return out;
@@ -462,28 +483,53 @@ export class Engine {
     );
     await witness.install();
     let slot = 0;
-    for (const route of routes) {
+    for (const given of routes) {
+      const route = await this.acceptedBody(given, witness);
       const links = Object.entries(route.body ?? {}).filter(([, k]) => k.includes("."));
-      const tries: { label: "own" | "address" | "body"; url: number; body: number | null }[] = [
-        { label: "own", url: HOME, body: null },
-      ];
+      const tries: {
+        label: "own" | "address" | "child" | "body";
+        url: number;
+        body: number | null;
+        field?: string;
+      }[] = [{ label: "own", url: HOME, body: null }];
       if (Object.keys(route.ids).length) tries.push({ label: "address", url: HOME + 1, body: null });
+      if (nested(route)) tries.push({ label: "child", url: HOME, body: null });
       if (links.length) tries.push({ label: "body", url: HOME, body: HOME + 1 });
+      // one at a time as well: with every ID swapped, a check on the first can hide a hole in the second
+      if (links.length > 1 && links.length <= 6)
+        for (const [field] of links) tries.push({ label: "body", url: HOME, body: HOME + 1, field });
       let ownerCould = false;
+      let refusal = "";
       for (const viewer of this.viewersHere())
         for (const t of tries) {
-          const request = this.request(route, t.url);
+          const request = this.request(route, t.url, 0, t.label === "child" ? HOME + 1 : t.url);
           if (!request) {
             this.gap(viewer, route, "witness", "no record to ask for: this parameter could not be matched to a table");
             continue;
           }
-          request.body = this.bodyFor(route, viewer, t.body, ++slot);
+          request.body = this.bodyFor(route, viewer, t.body, ++slot, t.field);
           this.o.tap?.take();
           const reply = await this.call(viewer, request);
           const handed = this.o.tap?.take() ?? [];
           if (this.o.settleMs) await sleep(this.o.settleMs);
-          const changes = await witness.read();
-          if (changes.length && t.label === "own" && !this.outsider(viewer)) ownerCould = true;
+          let changes = await witness.read();
+          if (await this.touchesOthers(viewer, changes)) {
+            // a background job of an earlier request can land late and be blamed on this one, so wait for quiet and repeat
+            await witness.undo(changes);
+            await this.quiet(witness);
+            await this.call(viewer, request);
+            if (this.o.settleMs) await sleep(this.o.settleMs);
+            const again = await witness.read();
+            const kind = (c: Change) => `${c.table}|${c.op}`;
+            const steady = new Set(changes.map(kind));
+            const late = again.filter((c) => !steady.has(kind(c)));
+            changes = again.filter((c) => steady.has(kind(c)));
+            await witness.undo(late);
+          }
+          if (t.label === "own" && !this.outsider(viewer)) {
+            if (changes.length) ownerCould = true;
+            else refusal = `${reply.status} ${textOf(reply.body).slice(0, 300)}`;
+          }
           // the reply to a write can give data away too
           await this.readReply({ viewer, route, request }, reply, handed, "mark");
           for (const c of changes) {
@@ -493,7 +539,14 @@ export class Engine {
           await this.judgeSent(viewer, route, request, reply);
           await witness.undo(changes);
           await this.o.app.reset?.();
-          if (!this.outsider(viewer) || t.label !== "own") this.tested.add(`${viewer.role}|${routeId(route)}`);
+          if (!changes.length && (reply.status === 0 || reply.status >= 500))
+            this.gap(
+              viewer,
+              route,
+              "witness",
+              reply.status ? `the app failed with status ${reply.status}` : "the app did not answer",
+            );
+          else if (!this.outsider(viewer) || t.label !== "own") this.tested.add(`${viewer.role}|${routeId(route)}`);
         }
       if (!ownerCould)
         for (const viewer of this.viewersHere()) {
@@ -504,9 +557,63 @@ export class Engine {
             "witness",
             "no member could make this change either, so a refusal proves nothing",
             false,
+            refusal,
           );
         }
     }
+    // what a slow job still writes must not be there when the next pass looks around
+    await this.quiet(witness);
+  }
+  private async touchesOthers(viewer: Viewer, changes: Change[]) {
+    for (const c of changes)
+      for (const row of [c.old, c.new]) {
+        const owner = row && (await this.ownerOf(c.table, row));
+        if (typeof owner === "number" && this.whose(viewer, owner) === "other company") return true;
+      }
+    return false;
+  }
+  /** Waits until the database has recorded nothing for a moment, and puts back whatever still arrived. */
+  private async quiet(witness: Witness) {
+    for (let i = 0; i < 8; i++) {
+      await sleep(this.o.quietMs ?? 60);
+      const late = await witness.read();
+      if (!late.length) return;
+      await witness.undo(late);
+    }
+  }
+  /**
+   * An API description lists more fields than a request may hold, and one bad value gets the whole request refused.
+   * So a member first tries the full body on their own record, then smaller ones, and the first that saves is used.
+   */
+  private async acceptedBody(route: Route, witness: Witness): Promise<Route> {
+    const all = Object.entries(route.body ?? {});
+    const member = this.viewersHere().find((v) => !this.outsider(v));
+    if (all.length < 2 || !member) return route;
+    const links = all.filter(([k, kind]) => kind.includes(".") || (this.o.values && k in this.o.values));
+    const words = all.filter(([k, kind]) => kind === "text" && !links.some(([l]) => l === k));
+    const named = words.filter(([k]) => /title|name|text|body|comment|note|description|content/i.test(k));
+    const one = named.slice(0, 1);
+    const smaller = [all, [...links, ...words], [...links, ...named], [...links, ...one], links, named, one];
+    const tried = new Set<string>();
+    for (const fields of smaller) {
+      const body = Object.fromEntries(fields);
+      const id = Object.keys(body).sort().join();
+      if (!id || tried.has(id)) continue;
+      tried.add(id);
+      const request = this.request(route, HOME);
+      if (!request) return route;
+      request.body = this.bodyFor({ ...route, body }, member, null, 90 + tried.size);
+      const reply = await this.call(member, request);
+      if (this.o.settleMs) await sleep(this.o.settleMs);
+      const changes = await witness.read();
+      await witness.undo(changes);
+      this.o.tap?.take();
+      this.o.outbox?.take();
+      await this.o.app.reset?.();
+      if (changes.length) return { ...route, body };
+      if (reply.status < 400 || ![400, 412, 422, 500].includes(reply.status)) return route;
+    }
+    return route;
   }
   private async judgeChange(
     viewer: Viewer,
@@ -593,7 +700,29 @@ export class Engine {
 
   // ---- 4. rush: many companies at once
 
+  /** Only reads are sent here. A row that appears anyway is a late result of the write pass, so the crowd is sent again. */
   private async rushPass() {
+    const witness = new Witness(
+      this.o.db,
+      this.o.world.tables.filter((t) => t.key.length),
+    );
+    await witness.install(true);
+    await this.quiet(witness);
+    const before = new Map(this.findings);
+    const count = { ...this.rushed };
+    for (let round = 1; ; round++) {
+      await this.crowd();
+      const late = (await witness.read()).filter((c) => c.op === "INSERT");
+      if (this.rushed.leaked === count.leaked || !late.length || round === 3) break;
+      await witness.undo(late);
+      await this.quiet(witness);
+      this.findings.clear();
+      for (const [id, f] of before) this.findings.set(id, f);
+      this.rushed = { ...count };
+    }
+    await witness.clear();
+  }
+  private async crowd() {
     const { requests, together } = this.o.rush!;
     const everyone = this.o.viewers.filter((v) => v.company > 0 && !v.outsider);
     const routes = this.o.routes.filter((r) => isRead(r));
@@ -612,8 +741,9 @@ export class Engine {
         const quit = this.random() < 0.05 ? new AbortController() : null;
         if (quit) setTimeout(() => quit.abort(), 1 + this.random() * 4);
         const reply = await this.call(viewer, request, quit?.signal);
+        // a request nobody answered says nothing about leaks
+        if (quit?.signal.aborted || reply.status === 0) continue;
         this.rushed.requests++;
-        if (quit?.signal.aborted) continue;
         let leaked = false;
         for (const layer of await unwrap(reply.body))
           for (const m of this.o.world.read(layer)) {
@@ -635,6 +765,8 @@ export class Engine {
     await Promise.all(Array.from({ length: together }, lane));
   }
 }
+/** /tasks/:task/comments/:comment, where the two IDs point at different tables */
+const nested = (r: Route) => new Set(Object.values(r.ids)).size > 1;
 /** A page that answers signed-out visitors as well says nothing about whether signing in worked. */
 function routeNeedsSignIn(look: Look, looks: Look[]) {
   const visitor = looks.find((l) => l.viewer.company === 0 && l.request.path === look.request.path);
