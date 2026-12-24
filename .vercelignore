@@ -1,5 +1,5 @@
-docs
-prototypes
+/docs
+/prototypes
 .env*
 node_modules
 .next
