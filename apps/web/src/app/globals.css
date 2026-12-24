@@ -551,7 +551,24 @@ footer a {
   text-shadow: 0 0 26px color-mix(in srgb, var(--s2) 60%, transparent);
 }
 .stage.still {
-  background: url("/still.webp") center / cover;
+  background: url("/still-wide.webp") top / cover;
+}
+@media (max-aspect-ratio: 4 / 5) {
+  .stage.still {
+    background-image: url("/still-tall.webp");
+  }
+}
+/* the picture belongs to the first scene; the others need a calm page behind their words */
+.stage.still::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--page);
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+.stage.still.dim::after {
+  opacity: 0.93;
 }
 
 /* until the 3D is ready, or where it cannot run */

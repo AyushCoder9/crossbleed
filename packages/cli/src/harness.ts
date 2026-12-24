@@ -240,18 +240,19 @@ export class Harness {
       ));
       this.network = fence.note;
       this.say("network", `outgoing connections ${fence.note}`);
-      const command = fence.wrap(this.config.app.start);
+      const env = {
+        ...process.env,
+        [this.config.database.env!]: url,
+        CROSSBLEED: "1",
+        PORT: new URL(this.config.app.url).port || "80",
+      };
+      const command = fence.wrap(this.config.app.start, env);
       this.child = spawn(command.file, command.args, {
         cwd: resolve(this.dir, this.config.app.cwd ?? "."),
         windowsVerbatimArguments: process.platform === "win32",
         detached: process.platform !== "win32",
         stdio: ["ignore", "pipe", "pipe"],
-        env: {
-          ...process.env,
-          [this.config.database.env!]: url,
-          CROSSBLEED: "1",
-          PORT: new URL(this.config.app.url).port || "80",
-        },
+        env,
       });
       for (const s of [this.child.stdout!, this.child.stderr!])
         s.on("data", (d) => {

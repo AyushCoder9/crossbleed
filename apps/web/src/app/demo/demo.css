@@ -7,6 +7,12 @@
 [data-theme="uv"] .band3d {
   background: #08070f;
 }
+.band3d.still {
+  background: url("/still-band.webp") center / cover;
+}
+[data-theme="uv"] .band3d.still {
+  background: radial-gradient(circle at 60% 35%, #1b1440, var(--page) 60%);
+}
 .band3d canvas {
   position: absolute;
   inset: 0;

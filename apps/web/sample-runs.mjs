@@ -1,4 +1,5 @@
 // Makes the sample project's history by really running the checks on the sample app, one run per made-up commit.
+import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { judge, nextLock, ownerColumns, weaken, writeLock } from "@crossbleed/core";
 import { BUGS, HANDLERS, openLab } from "@crossbleed/sample";
@@ -29,11 +30,7 @@ for (const [i, c] of commits.entries()) {
     days: c.days,
     branch: c.branch,
     pr: c.pr ?? null,
-    sha: [...`till-${i}`]
-      .reduce((h, x) => (Math.imul(h, 33) ^ x.charCodeAt(0)) >>> 0, 5381)
-      .toString(16)
-      .padStart(8, "0")
-      .repeat(5),
+    sha: createHash("sha1").update(`till-${i}`).digest("hex"),
     result: {
       at: new Date(0).toISOString(),
       pass: v.pass,

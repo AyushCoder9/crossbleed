@@ -34,6 +34,7 @@ export function Story() {
       rack.current?.goTo(Math.min(s, 7.6), now);
       const past = y > tops[tops.length - 1] + 10;
       stage.style.visibility = past ? "hidden" : "";
+      stage.classList.toggle("dim", s > 0.45);
       rack.current?.pause(past);
       header.style.visibility = past ? "hidden" : "";
       const rush = Math.min(1, Math.max(0, (s - 5) / 0.34));
@@ -71,7 +72,8 @@ export function Story() {
     const still = () => {
       stage.classList.add("still");
       canvas.current?.classList.remove("ready");
-      for (const l of [...lights, header]) l.style.clipPath = "";
+      // the second copy of the words exists only for the lamp
+      for (const l of [...lights, header]) l.style.clipPath = "circle(0 at 0 0)";
       const old = rack.current;
       rack.current = null;
       old?.dispose();

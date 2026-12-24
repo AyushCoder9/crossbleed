@@ -37,6 +37,13 @@ test("the app can reach this computer and nothing else", async () => {
     expect(await go("127.0.0.1", port)).toBe(0);
     expect(await go("1.1.1.1", 443)).toBe(3);
   }
+  // settings reach the app whole, whatever sudo does with them
+  const odd = `it's "odd" $HOME\nand long`;
+  const c = fence.wrap(`"${process.execPath}" -e 'process.stdout.write(process.env.ODD)'`, {
+    ...process.env,
+    ODD: odd,
+  });
+  expect(spawnSync(c.file, c.args, { encoding: "utf8", env: { ...process.env, ODD: odd } }).stdout).toBe(odd);
   local.close();
   expect((await buildFence("node app.js", "open", [])).on).toBe(false);
   expect((await buildFence("docker run app", "local", [])).note).toContain("container");
@@ -49,7 +56,8 @@ describe.skipIf(!live)("crossbleed on the sample app", () => {
     dir = mkdtempSync(join(sample, ".tmp-"));
     for (const f of ["crossbleed.yml", "openapi.json", "src", "package.json"])
       cpSync(join(sample, f), join(dir, f), { recursive: true });
-    expect(cross(["run"]).code).toBe(0);
+    const first = cross(["run"]);
+    if (first.code !== 0) throw new Error(first.out); // says why, instead of "expected 2 to be 0"
     expect(cross(["update"]).code).toBe(0);
   }, 60_000);
   afterAll(() => rmSync(dir, { recursive: true, force: true }));

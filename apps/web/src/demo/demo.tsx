@@ -54,7 +54,7 @@ function RackBand() {
     const seen = new IntersectionObserver(([e]) => rack.current?.pause(!e.isIntersecting));
     (async () => {
       const { canDraw3d, createRack } = await import("@/rack/rack");
-      if (!canDraw3d()) return;
+      if (!canDraw3d()) return void box.parentElement!.classList.add("still");
       if (gone) return;
       const made = await createRack({
         canvas: box,
@@ -62,6 +62,7 @@ function RackBand() {
         onLamp: () => {},
         onTooSlow: () => {
           box.classList.remove("ready");
+          box.parentElement!.classList.add("still");
           rack.current?.pause(true);
           seen.disconnect();
         },
